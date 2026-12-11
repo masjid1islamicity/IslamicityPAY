@@ -16,6 +16,7 @@ export interface Translations {
     mobileWallet: string;
     aiAdvisor: string;
     masjidPay: string;
+    sdgImpact: string;
     settings: string;
   };
   metrics: {
@@ -161,6 +162,7 @@ export const translations: Record<Language, Translations> = {
       mobileWallet: 'Dompet Digital Mobile',
       aiAdvisor: 'AI Sharia & Anomali',
       masjidPay: 'Smart MasjidPay',
+      sdgImpact: 'Peta SDGs & ESG',
       settings: 'Pengaturan & Kustomisasi',
     },
     metrics: {
@@ -304,6 +306,7 @@ export const translations: Record<Language, Translations> = {
       mobileWallet: 'Mobile Voucher Wallet',
       aiAdvisor: 'AI Sharia & Anomaly',
       masjidPay: 'Smart MasjidPay',
+      sdgImpact: 'SDGs & ESG Impact',
       settings: 'Settings & Config',
     },
     metrics: {
@@ -447,6 +450,7 @@ export const translations: Record<Language, Translations> = {
       mobileWallet: 'محفظة الجوال',
       aiAdvisor: 'المستشار الشرعي الذكي',
       masjidPay: 'سمارت مسجد باي',
+      sdgImpact: 'أثر التنمية المستدامة SDGs',
       settings: 'الإعدادات والتهيئة',
     },
     metrics: {

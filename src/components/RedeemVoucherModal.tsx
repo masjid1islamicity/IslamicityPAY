@@ -11,7 +11,9 @@ import {
   Lock, 
   AlertTriangle,
   Receipt,
-  ScanLine
+  ScanLine,
+  WifiOff,
+  Database
 } from 'lucide-react';
 import { Voucher, BankChannel, Language, Transaction, SecurityStatus } from '../types';
 import { translations } from '../utils/translations';
@@ -26,6 +28,7 @@ interface RedeemVoucherModalProps {
   securityStatus: SecurityStatus;
   allVouchers: Voucher[];
   onRedeemSuccess: (transaction: Transaction, updatedVoucher: Voucher) => void;
+  isOffline?: boolean;
 }
 
 export const RedeemVoucherModal: React.FC<RedeemVoucherModalProps> = ({
@@ -36,6 +39,7 @@ export const RedeemVoucherModal: React.FC<RedeemVoucherModalProps> = ({
   securityStatus,
   allVouchers,
   onRedeemSuccess,
+  isOffline = false,
 }) => {
   const t = translations[currentLang];
 
@@ -138,7 +142,7 @@ export const RedeemVoucherModal: React.FC<RedeemVoucherModalProps> = ({
       amount: redeemAmount,
       currency: targetVoucher.currency,
       type: 'REDEEM',
-      status: 'SUCCESS',
+      status: isOffline ? 'PENDING' : 'SUCCESS',
       merchantName: selectedMerchant,
       bankChannel: selectedBank,
       timestamp: new Date().toISOString().replace('T', ' ').substring(0, 19),
@@ -149,7 +153,7 @@ export const RedeemVoucherModal: React.FC<RedeemVoucherModalProps> = ({
       isTamperProof: true,
       ipAddress: '103.144.172.58',
       beneficiary: targetVoucher.beneficiaryName,
-      details: `Penukaran voucher halal via ${selectedBank} (Akad ${targetVoucher.shariaContract})`,
+      details: `${isOffline ? '[OFFLINE INDEXEDDB QUEUE] ' : ''}Penukaran voucher halal via ${selectedBank} (Akad ${targetVoucher.shariaContract})`,
     };
 
     const updatedVoucher: Voucher = {
@@ -214,10 +218,14 @@ export const RedeemVoucherModal: React.FC<RedeemVoucherModalProps> = ({
 
               <div>
                 <h4 className="text-lg font-bold text-slate-900 dark:text-white">
-                  Penukaran Voucher Berhasil!
+                  {receiptTx.status === 'PENDING'
+                    ? 'Transaksi Disimpan Offline (IndexedDB)'
+                    : 'Penukaran Voucher Berhasil!'}
                 </h4>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Transaksi telah tervalidasi secara kriptografis & tercatat pada buku besar audit.
+                  {receiptTx.status === 'PENDING'
+                    ? 'Perangkat sedang offline. Catatan penukaran diamankan di IndexedDB dan akan disinkronkan saat klik Sync Now.'
+                    : 'Transaksi telah tervalidasi secara kriptografis & tercatat pada buku besar audit.'}
                 </p>
               </div>
 
@@ -265,7 +273,18 @@ export const RedeemVoucherModal: React.FC<RedeemVoucherModalProps> = ({
           ) : (
             /* Redemption Form */
             <form onSubmit={handleRedeemSubmit} className="space-y-4">
-              
+              {isOffline && (
+                <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 flex items-center gap-2.5 text-[11px]">
+                  <WifiOff className="w-4 h-4 text-amber-500 shrink-0" />
+                  <div>
+                    <strong className="block">Mode Offline Aktif (IndexedDB)</strong>
+                    <span>
+                      Transaksi penebusan akan disimpan sementara di penyimpanan lokal IndexedDB hingga koneksi pulih dan disinkronkan.
+                    </span>
+                  </div>
+                </div>
+              )}
+
               {/* Scan Barcode / Select Voucher */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">

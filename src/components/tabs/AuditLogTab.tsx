@@ -12,11 +12,13 @@ import {
   Calendar,
   Layers,
   Copy,
-  Check
+  Check,
+  FileSpreadsheet
 } from 'lucide-react';
 import { AuditLog, AuditCategory, AuditSeverity, Language } from '../../types';
 import { translations } from '../../utils/translations';
 import { sounds } from '../../utils/soundEffects';
+import { exportAuditLedgerToCsv } from '../../utils/exportUtils';
 
 interface AuditLogTabProps {
   currentLang: Language;
@@ -87,16 +89,33 @@ export const AuditLogTab: React.FC<AuditLogTabProps> = ({
           </p>
         </div>
 
-        <button
-          onClick={() => {
-            sounds.playClick();
-            onOpenExportModal();
-          }}
-          className="px-4 py-2 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl shadow-md transition-all flex items-center gap-1.5"
-        >
-          <DownloadCloud className="w-4 h-4" />
-          <span>{t.audit.exportAuditTrail}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            id="audit-export-ledger-csv-btn"
+            type="button"
+            onClick={() => {
+              sounds.playSuccess();
+              exportAuditLedgerToCsv(filteredLogs);
+            }}
+            className="px-3.5 py-2 text-xs font-bold bg-white dark:bg-[#16161A] hover:bg-slate-100 dark:hover:bg-[#202026] text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-500/30 rounded-xl transition-colors flex items-center gap-1.5 whitespace-nowrap"
+            title="Unduh langsung data immutable audit ledger yang difilter ke format CSV"
+          >
+            <FileSpreadsheet className="w-4 h-4" />
+            <span>Ekspor CSV Ledger ({filteredLogs.length})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              sounds.playClick();
+              onOpenExportModal();
+            }}
+            className="px-4 py-2 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl shadow-md transition-all flex items-center gap-1.5 whitespace-nowrap"
+          >
+            <DownloadCloud className="w-4 h-4" />
+            <span>{t.audit.exportAuditTrail}</span>
+          </button>
+        </div>
       </div>
 
       {/* Compliance Certification Badges */}

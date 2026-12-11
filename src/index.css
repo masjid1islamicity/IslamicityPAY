@@ -50,3 +50,28 @@
   animation: pulse-subtle 3s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
 
+@keyframes sdg-card-enter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.sdg-metric-card-enter {
+  animation: sdg-card-enter 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.sdg-stagger-0 { animation-delay: 0ms; }
+.sdg-stagger-1 { animation-delay: 75ms; }
+.sdg-stagger-2 { animation-delay: 150ms; }
+.sdg-stagger-3 { animation-delay: 225ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sdg-metric-card-enter {
+    animation: none;
+  }
+}

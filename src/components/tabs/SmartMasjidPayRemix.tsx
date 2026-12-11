@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { 
   Building2, 
   QrCode, 
@@ -32,11 +32,49 @@ import {
   Printer,
   Eye,
   SlidersHorizontal,
-  X
+  X,
+  FileText,
+  WifiOff,
+  Clock,
+  Database,
+  Award,
+  Repeat
 } from 'lucide-react';
-import { Voucher, Transaction, Language } from '../../types';
+import {
+  Voucher,
+  Transaction,
+  Language,
+  InfaqTransactionRecord,
+  OfflineQueuedTransaction,
+  BankChannel,
+} from '../../types';
 import { translations } from '../../utils/translations';
 import { sounds } from '../../utils/soundEffects';
+import { generateMonthlyInfaqPdf } from '../../utils/exportUtils';
+import { MonthlyGoalTracker } from '../MonthlyGoalTracker';
+import { InfaqChronologicalHeatmap } from '../charts/InfaqChronologicalHeatmap';
+import { InfaqTopDonorsLeaderboard } from '../InfaqTopDonorsLeaderboard';
+import { DonorMilestoneSystem } from '../DonorMilestoneSystem';
+import { ShareAchievementModal } from '../ShareAchievementModal';
+import { AdminRecurringInfaqTransfers } from '../AdminRecurringInfaqTransfers';
+import { MonthlyInfaqSparklineSummary } from '../charts/MonthlyInfaqSparklineSummary';
+import {
+  BeneficiaryMasjidAccount,
+  RecurringInfaqTransferRule,
+} from '../../utils/recurringInfaqTransfers';
+import {
+  computeDonorMilestones,
+  buildDonorKey,
+  DonorMilestoneTier,
+} from '../../utils/donorMilestones';
+import {
+  loadUserProfileSettings,
+  saveUserProfileSettings,
+  subscribeUserProfileSettings,
+  getNextMonthlyScheduleLabel,
+} from '../../utils/userProfileSettings';
+
+export type { InfaqTransactionRecord };
 
 interface SmartMasjidPayRemixProps {
   currentLang: Language;
@@ -45,6 +83,9 @@ interface SmartMasjidPayRemixProps {
   onAddTransaction?: (transaction: Transaction) => void;
   onShowToast: (message: string) => void;
   onViewVoucherDetails?: (voucher: Voucher) => void;
+  isOffline?: boolean;
+  persistedInfaqRecords?: InfaqTransactionRecord[];
+  onQueueOfflineTransaction?: (item: OfflineQueuedTransaction) => Promise<void>;
 }
 
 export interface MosquePartner {
@@ -55,28 +96,6 @@ export interface MosquePartner {
   activeJamaahCount: number;
   dkmLeader: string;
   qrisId: string;
-}
-
-export interface InfaqTransactionRecord {
-  id: string;
-  txCode: string;
-  date: string;
-  timestamp: string;
-  mosqueId: string;
-  mosqueName: string;
-  allocationId: string;
-  allocationTitle: string;
-  donorName: string;
-  donorMaskedPhone: string;
-  paymentMethod: 'QRIS' | 'VOUCHER' | 'BANK_SYARIAH';
-  channelName: string;
-  baseAmount: number;
-  infaqAdminFee: number;
-  totalAmount: number;
-  status: 'SUCCESS' | 'SETTLED' | 'PROCESSING';
-  auditId: string;
-  sha256Hash: string;
-  notes: string;
 }
 
 const initialMosques: MosquePartner[] = [
@@ -329,6 +348,174 @@ const defaultInfaqHistory: InfaqTransactionRecord[] = [
     auditId: 'AUD-DSNMUI-SMP-918220',
     sha256Hash: '789012ab34cd56ef7890cd123456ab789012ef345678cdab901234567890ef12',
     notes: 'Kafalah marbot & operasional kebersihan masjid mingguan.'
+  },
+  {
+    id: 'infaq-010',
+    txCode: 'SMP-917640',
+    date: '02 Okt 2026, 12:30',
+    timestamp: '2026-10-02T12:30:00Z',
+    mosqueId: 'msj-03',
+    mosqueName: 'Masjid Jami Al-Muhajirin',
+    allocationId: 'operasional',
+    allocationTitle: 'Operasional & Tagihan Listrik Masjid',
+    donorName: 'H. Syamsul Maarif',
+    donorMaskedPhone: '+62 822-****-4455',
+    paymentMethod: 'BANK_SYARIAH',
+    channelName: 'SNAP-BI Bank Muamalat',
+    baseAmount: 300000,
+    infaqAdminFee: 1500,
+    totalAmount: 301500,
+    status: 'SUCCESS',
+    auditId: 'AUD-DSNMUI-SMP-917640',
+    sha256Hash: 'bc4567de89fa01234567bc8901de234567fa89012345bc6789de01234567fa89',
+    notes: 'Infaq Sholat Jumat rutin untuk biaya operasional masjid.'
+  },
+  {
+    id: 'infaq-011',
+    txCode: 'SMP-916912',
+    date: '01 Okt 2026, 19:45',
+    timestamp: '2026-10-01T19:45:00Z',
+    mosqueId: 'msj-03',
+    mosqueName: 'Masjid Jami Al-Muhajirin',
+    allocationId: 'yatim_dhuafa',
+    allocationTitle: 'Santunan Yatim & Sembako Dhuafa',
+    donorName: 'H. Syamsul Maarif',
+    donorMaskedPhone: '+62 822-****-4455',
+    paymentMethod: 'QRIS',
+    channelName: 'QRIS Syariah (BSI)',
+    baseAmount: 200000,
+    infaqAdminFee: 1500,
+    totalAmount: 201500,
+    status: 'SUCCESS',
+    auditId: 'AUD-DSNMUI-SMP-916912',
+    sha256Hash: 'cd5678ef90ab12345678cd9012ef345678ab90123456cd7890ef12345678ab90',
+    notes: 'Penyaluran infaq mingguan kas yatim & dhuafa.'
+  },
+  {
+    id: 'infaq-012',
+    txCode: 'SMP-915804',
+    date: '01 Okt 2026, 05:20',
+    timestamp: '2026-10-01T05:20:00Z',
+    mosqueId: 'msj-03',
+    mosqueName: 'Masjid Jami Al-Muhajirin',
+    allocationId: 'air_subuh',
+    allocationTitle: 'Air Minum & Dapur Berkah Subuh',
+    donorName: 'H. Syamsul Maarif',
+    donorMaskedPhone: '+62 822-****-4455',
+    paymentMethod: 'QRIS',
+    channelName: 'QRIS Tromol Digital',
+    baseAmount: 150000,
+    infaqAdminFee: 1500,
+    totalAmount: 151500,
+    status: 'SUCCESS',
+    auditId: 'AUD-DSNMUI-SMP-915804',
+    sha256Hash: 'de6789fa01bc23456789de0123fa456789bc01234567de8901fa23456789bc01',
+    notes: 'Sedekah dapur berkah subuh awal bulan.'
+  },
+  {
+    id: 'infaq-013',
+    txCode: 'SMP-915110',
+    date: '02 Okt 2026, 18:10',
+    timestamp: '2026-10-02T18:10:00Z',
+    mosqueId: 'msj-02',
+    mosqueName: 'Masjid Al-Falah & Koperasi Berkah',
+    allocationId: 'yatim_dhuafa',
+    allocationTitle: 'Santunan Yatim & Sembako Dhuafa',
+    donorName: 'Hj. Siti Rahmah',
+    donorMaskedPhone: '+62 813-****-4321',
+    paymentMethod: 'VOUCHER',
+    channelName: 'Voucher Berkah Digital',
+    baseAmount: 125000,
+    infaqAdminFee: 1500,
+    totalAmount: 126500,
+    status: 'SUCCESS',
+    auditId: 'AUD-DSNMUI-SMP-915110',
+    sha256Hash: 'ef7890ab12cd34567890ef1234ab567890cd12345678ef9012ab34567890cd12',
+    notes: 'Belanja koperasi syariah dengan alihan infaq santunan yatim.'
+  },
+  {
+    id: 'infaq-014',
+    txCode: 'SMP-914205',
+    date: '01 Okt 2026, 11:55',
+    timestamp: '2026-10-01T11:55:00Z',
+    mosqueId: 'msj-02',
+    mosqueName: 'Masjid Al-Falah & Koperasi Berkah',
+    allocationId: 'operasional',
+    allocationTitle: 'Operasional & Tagihan Listrik Masjid',
+    donorName: 'Hj. Siti Rahmah',
+    donorMaskedPhone: '+62 813-****-4321',
+    paymentMethod: 'QRIS',
+    channelName: 'QRIS Syariah (BSI)',
+    baseAmount: 100000,
+    infaqAdminFee: 1500,
+    totalAmount: 101500,
+    status: 'SUCCESS',
+    auditId: 'AUD-DSNMUI-SMP-914205',
+    sha256Hash: 'fa8901bc23de45678901fa2345bc678901de23456789fa0123bc45678901de23',
+    notes: 'Pembayaran keperluan dakwah dengan alihan infaq operasional.'
+  },
+  {
+    id: 'infaq-015',
+    txCode: 'SMP-913390',
+    date: '02 Okt 2026, 09:15',
+    timestamp: '2026-10-02T09:15:00Z',
+    mosqueId: 'msj-01',
+    mosqueName: 'Masjid Raya IslamiCity Hub',
+    allocationId: 'operasional',
+    allocationTitle: 'Operasional & Tagihan Listrik Masjid',
+    donorName: 'Ahmad Fauzi',
+    donorMaskedPhone: '+62 812-****-7890',
+    paymentMethod: 'QRIS',
+    channelName: 'QRIS Syariah (BSI)',
+    baseAmount: 85000,
+    infaqAdminFee: 1500,
+    totalAmount: 86500,
+    status: 'SUCCESS',
+    auditId: 'AUD-DSNMUI-SMP-913390',
+    sha256Hash: 'ab9012cd34ef56789012ab3456cd789012ef34567890ab1234cd56789012ef34',
+    notes: 'Transaksi QRIS pagi hari otomatis dialirkan menjadi infaq listrik.'
+  },
+  {
+    id: 'infaq-016',
+    txCode: 'SMP-912780',
+    date: '01 Okt 2026, 16:05',
+    timestamp: '2026-10-01T16:05:00Z',
+    mosqueId: 'msj-01',
+    mosqueName: 'Masjid Raya IslamiCity Hub',
+    allocationId: 'sound_karpet',
+    allocationTitle: 'Renovasi Karpet & Sound System',
+    donorName: 'Ir. H. Bambang Irawan',
+    donorMaskedPhone: '+62 811-****-5566',
+    paymentMethod: 'BANK_SYARIAH',
+    channelName: 'SNAP-BI Bank Syariah Indonesia',
+    baseAmount: 350000,
+    infaqAdminFee: 1500,
+    totalAmount: 351500,
+    status: 'SUCCESS',
+    auditId: 'AUD-DSNMUI-SMP-912780',
+    sha256Hash: 'bc0123de45fa67890123bc4567de890123fa45678901bc2345de67890123fa45',
+    notes: 'Infaq perawatan audio kajian & karpet ruang utama.'
+  },
+  {
+    id: 'infaq-017',
+    txCode: 'SMP-911940',
+    date: '02 Okt 2026, 07:40',
+    timestamp: '2026-10-02T07:40:00Z',
+    mosqueId: 'msj-02',
+    mosqueName: 'Masjid Al-Falah & Koperasi Berkah',
+    allocationId: 'air_subuh',
+    allocationTitle: 'Air Minum & Dapur Berkah Subuh',
+    donorName: 'Nurul Hidayah',
+    donorMaskedPhone: '+62 817-****-3321',
+    paymentMethod: 'QRIS',
+    channelName: 'QRIS Syariah (Bank Aladin)',
+    baseAmount: 60000,
+    infaqAdminFee: 1500,
+    totalAmount: 61500,
+    status: 'SUCCESS',
+    auditId: 'AUD-DSNMUI-SMP-911940',
+    sha256Hash: 'cd1234ef56ab78901234cd5678ef901234ab56789012cd3456ef78901234ab56',
+    notes: 'Sedekah pagi hari untuk air minum jamaah masjid.'
   }
 ];
 
@@ -338,15 +525,28 @@ export const SmartMasjidPayRemix: React.FC<SmartMasjidPayRemixProps> = ({
   transactions,
   onAddTransaction,
   onShowToast,
-  onViewVoucherDetails
+  onViewVoucherDetails,
+  isOffline = false,
+  persistedInfaqRecords = [],
+  onQueueOfflineTransaction,
 }) => {
   const t = translations[currentLang];
 
   // Active View Mode: 'jamaah' | 'dkm_cashier' | 'history' | 'remix_calculator'
   const [activeMode, setActiveMode] = useState<'jamaah' | 'dkm_cashier' | 'history' | 'remix_calculator'>('jamaah');
 
-  // Infaq History Ledger State
-  const [infaqHistory, setInfaqHistory] = useState<InfaqTransactionRecord[]>(defaultInfaqHistory);
+  // Local online-session Infaq History Ledger State
+  const [localInfaqHistory, setLocalInfaqHistory] = useState<InfaqTransactionRecord[]>(defaultInfaqHistory);
+
+  // Merge IndexedDB persisted records (pending & synced) with baseline history
+  const infaqHistory = useMemo(() => {
+    const mergedMap = new Map<string, InfaqTransactionRecord>();
+    localInfaqHistory.forEach((rec) => mergedMap.set(rec.id, rec));
+    persistedInfaqRecords.forEach((rec) => mergedMap.set(rec.id, rec));
+    return Array.from(mergedMap.values()).sort(
+      (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+    );
+  }, [localInfaqHistory, persistedInfaqRecords]);
 
   // History Filter & Search States
   const [historySearchQuery, setHistorySearchQuery] = useState<string>('');
@@ -359,13 +559,92 @@ export const SmartMasjidPayRemix: React.FC<SmartMasjidPayRemixProps> = ({
   // Detailed Modal for specific history record audit
   const [selectedAuditRecord, setSelectedAuditRecord] = useState<InfaqTransactionRecord | null>(null);
 
-  // Transaction Form States
-  const [selectedMosqueId, setSelectedMosqueId] = useState<string>('msj-01');
-  const [selectedAllocationId, setSelectedAllocationId] = useState<string>('operasional');
-  const [amount, setAmount] = useState<number>(50000);
+  // Transaction Form States (initialized with saved local profile preferences)
+  const [selectedMosqueId, setSelectedMosqueId] = useState<string>(
+    () => loadUserProfileSettings().preferredMosqueId || 'msj-01'
+  );
+  const [selectedAllocationId, setSelectedAllocationId] = useState<string>(
+    () => loadUserProfileSettings().preferredAllocationId || 'operasional'
+  );
+  const [amount, setAmount] = useState<number>(
+    () => loadUserProfileSettings().preferredAmount || 50000
+  );
   const [customAmountStr, setCustomAmountStr] = useState<string>('');
   const [paymentMethod, setPaymentMethod] = useState<'qris' | 'voucher' | 'bank_syariah'>('qris');
   const [selectedVoucherId, setSelectedVoucherId] = useState<string>('');
+  const [donorNameInput, setDonorNameInput] = useState<string>(
+    () => loadUserProfileSettings().preferredDonorName || 'Ahmad Fauzi'
+  );
+  const [isMonthlyRecurring, setIsMonthlyRecurring] = useState<boolean>(
+    () => loadUserProfileSettings().monthlyRecurringDonation
+  );
+  const [recurringDayOfMonth, setRecurringDayOfMonth] = useState<number>(
+    () => loadUserProfileSettings().recurringDayOfMonth
+  );
+  const [profileSavedAt, setProfileSavedAt] = useState<string>(
+    () => loadUserProfileSettings().updatedAt
+  );
+
+  // Sync local profile preferences if updated from Settings tab or another tab
+  useEffect(() => {
+    return subscribeUserProfileSettings((updated) => {
+      setIsMonthlyRecurring(updated.monthlyRecurringDonation);
+      setRecurringDayOfMonth(updated.recurringDayOfMonth);
+      setProfileSavedAt(updated.updatedAt);
+    });
+  }, []);
+
+  const handleToggleMonthlyRecurring = () => {
+    sounds.playToggle();
+    const nextValue = !isMonthlyRecurring;
+    setIsMonthlyRecurring(nextValue);
+    const effectiveNominal = customAmountStr
+      ? parseInt(customAmountStr, 10) || amount
+      : amount;
+    const saved = saveUserProfileSettings({
+      monthlyRecurringDonation: nextValue,
+      recurringDayOfMonth,
+      preferredDonorName: donorNameInput.trim() || 'Ahmad Fauzi',
+      preferredMosqueId: selectedMosqueId,
+      preferredAllocationId: selectedAllocationId,
+      preferredAmount: effectiveNominal > 0 ? effectiveNominal : 50000,
+    });
+    setProfileSavedAt(saved.updatedAt);
+    onShowToast(
+      nextValue
+        ? `Preferensi 'Make this a monthly recurring donation' disimpan di profil lokal (tiap tanggal ${saved.recurringDayOfMonth}).`
+        : 'Preferensi donasi rutin bulanan dinonaktifkan di pengaturan profil lokal.'
+    );
+  };
+
+  const handleChangeRecurringDay = (day: number) => {
+    sounds.playClick();
+    const clampedDay = Math.min(28, Math.max(1, day));
+    setRecurringDayOfMonth(clampedDay);
+    const saved = saveUserProfileSettings({
+      monthlyRecurringDonation: isMonthlyRecurring,
+      recurringDayOfMonth: clampedDay,
+    });
+    setProfileSavedAt(saved.updatedAt);
+    onShowToast(
+      `Tanggal donasi rutin bulanan disimpan ke profil lokal: setiap tanggal ${clampedDay}.`
+    );
+  };
+
+  // Share Achievement Image Card Modal state
+  const [isShareAchievementOpen, setIsShareAchievementOpen] = useState<boolean>(false);
+  const [shareTargetDonorKey, setShareTargetDonorKey] = useState<string | null>(null);
+
+  const donorMilestoneProfiles = useMemo(
+    () => computeDonorMilestones(infaqHistory),
+    [infaqHistory]
+  );
+
+  const handleOpenShareAchievement = (donorKey?: string) => {
+    sounds.playClick();
+    setShareTargetDonorKey(donorKey || donorMilestoneProfiles[0]?.key || null);
+    setIsShareAchievementOpen(true);
+  };
   
   // Quick Preset Amounts
   const presetAmounts = [10000, 25000, 50000, 100000, 250000];
@@ -384,6 +663,10 @@ export const SmartMasjidPayRemix: React.FC<SmartMasjidPayRemixProps> = ({
     total: number;
     method: string;
     donorName: string;
+    isOfflinePending?: boolean;
+    unlockedMilestone?: DonorMilestoneTier | null;
+    isMonthlyRecurring?: boolean;
+    recurringDayOfMonth?: number;
   } | null>(null);
 
   // Impact Calculator States
@@ -478,6 +761,12 @@ export const SmartMasjidPayRemix: React.FC<SmartMasjidPayRemixProps> = ({
     const newTxHash = 'e2ee_' + Math.random().toString(16).substring(2, 18) + Math.random().toString(16).substring(2, 18);
     const auditId = 'AUD-DSNMUI-SMP-' + Date.now().toString().slice(-6);
 
+    const nowIso = new Date().toISOString();
+
+    const recurringPrefix = isMonthlyRecurring
+      ? `[DONASI RUTIN BULANAN · Tgl ${recurringDayOfMonth}] `
+      : '';
+
     const newTx: Transaction = {
       id: 'tx-smp-' + Date.now(),
       voucherId: selectedVoucherId || 'vch-smp',
@@ -486,10 +775,10 @@ export const SmartMasjidPayRemix: React.FC<SmartMasjidPayRemixProps> = ({
       amount: finalNominal,
       currency: 'IDR',
       type: 'REDEEM',
-      status: 'SUCCESS',
+      status: isOffline ? 'PENDING' : 'SUCCESS',
       merchantName: `${selectedMosque.name} (${selectedAllocation.title})`,
       bankChannel: 'QRIS_SYARIAH',
-      timestamp: new Date().toISOString(),
+      timestamp: nowIso,
       endToEndHash: newTxHash,
       shariaAuditId: auditId,
       feeUjrah: adminFeeToMosque,
@@ -497,37 +786,83 @@ export const SmartMasjidPayRemix: React.FC<SmartMasjidPayRemixProps> = ({
       isTamperProof: true,
       ipAddress: '192.168.1.1',
       beneficiary: selectedMosque.name,
-      details: `Smart MasjidPay: Biaya admin Rp ${adminFeeToMosque.toLocaleString('id-ID')} dialirkan 100% menjadi Infaq ${selectedAllocation.title}. Akad: Tabarru' & Wakalah bil Ujrah.`
+      details: `${isOffline ? '[OFFLINE INDEXEDDB] ' : ''}${recurringPrefix}Smart MasjidPay: Biaya admin Rp ${adminFeeToMosque.toLocaleString('id-ID')} dialirkan 100% menjadi Infaq ${selectedAllocation.title}. Akad: Tabarru' & Wakalah bil Ujrah.`
     };
 
-    if (onAddTransaction) {
-      onAddTransaction(newTx);
-    }
+    const cleanDonor = donorNameInput.trim() || 'Ahmad Fauzi';
 
-    // Prepend to Infaq History
+    // Persist latest profile settings including monthly recurring preference
+    const updatedProfile = saveUserProfileSettings({
+      monthlyRecurringDonation: isMonthlyRecurring,
+      recurringDayOfMonth,
+      preferredDonorName: cleanDonor,
+      preferredMosqueId: selectedMosque.id,
+      preferredAllocationId: selectedAllocation.id,
+      preferredAmount: finalNominal,
+    });
+    setProfileSavedAt(updatedProfile.updatedAt);
+
+    const knownPhones: Record<string, string> = {
+      'ahmad fauzi': '+62 812-****-7890',
+      'hj. siti rahmah': '+62 813-****-4321',
+      'h. syamsul maarif': '+62 822-****-4455',
+      'ir. h. bambang irawan': '+62 811-****-5566',
+      'nurul hidayah': '+62 817-****-3321',
+    };
+    const donorMaskedPhone = knownPhones[cleanDonor.toLowerCase()] || '+62 812-****-7890';
+    const donorKey = buildDonorKey(cleanDonor, donorMaskedPhone);
+
+    const prevDonorProfile = computeDonorMilestones(infaqHistory).find(
+      (p) => p.key === donorKey
+    );
+    const prevBadgeId = prevDonorProfile?.highestBadge?.id || null;
+
     const newInfaqRecord: InfaqTransactionRecord = {
       id: 'infaq-' + Date.now(),
       txCode: txCode,
       date: currentDateFormatted,
-      timestamp: new Date().toISOString(),
+      timestamp: nowIso,
       mosqueId: selectedMosque.id,
       mosqueName: selectedMosque.name,
       allocationId: selectedAllocation.id,
       allocationTitle: selectedAllocation.title,
-      donorName: 'Ahmad Fauzi (Hamba Allah)',
-      donorMaskedPhone: '+62 812-****-7890',
+      donorName: cleanDonor,
+      donorMaskedPhone,
       paymentMethod: paymentMethod === 'qris' ? 'QRIS' : paymentMethod === 'voucher' ? 'VOUCHER' : 'BANK_SYARIAH',
       channelName: paymentMethod === 'qris' ? 'QRIS Syariah Multi-Bank' : paymentMethod === 'voucher' ? 'Voucher Berkah Digital' : 'SNAP-BI Bank Syariah Direct',
       baseAmount: finalNominal,
       infaqAdminFee: adminFeeToMosque,
       totalAmount: finalNominal + adminFeeToMosque,
-      status: 'SUCCESS',
+      status: isOffline ? 'OFFLINE_PENDING' : 'SUCCESS',
       auditId: auditId,
       sha256Hash: newTxHash,
-      notes: `Biaya admin Rp ${adminFeeToMosque.toLocaleString('id-ID')} dialirkan 100% ke kas ${selectedAllocation.title}.`
+      notes: `${recurringPrefix}Biaya admin Rp ${adminFeeToMosque.toLocaleString('id-ID')} dialirkan 100% ke kas ${selectedAllocation.title}.`
     };
 
-    setInfaqHistory(prev => [newInfaqRecord, ...prev]);
+    const nextDonorProfile = computeDonorMilestones([newInfaqRecord, ...infaqHistory]).find(
+      (p) => p.key === donorKey
+    );
+    const newlyUnlockedBadge =
+      nextDonorProfile?.highestBadge && nextDonorProfile.highestBadge.id !== prevBadgeId
+        ? nextDonorProfile.highestBadge
+        : null;
+
+    if (isOffline && onQueueOfflineTransaction) {
+      void onQueueOfflineTransaction({
+        queueId: `q-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        kind: 'SMART_MASJID_INFAQ',
+        transaction: newTx,
+        infaqRecord: newInfaqRecord,
+        queuedAt: nowIso,
+        syncStatus: 'PENDING',
+        retryCount: 0,
+      });
+    } else {
+      if (onAddTransaction) {
+        onAddTransaction(newTx);
+      }
+      setLocalInfaqHistory(prev => [newInfaqRecord, ...prev]);
+    }
 
     setLastReceipt({
       txId: txCode,
@@ -538,10 +873,22 @@ export const SmartMasjidPayRemix: React.FC<SmartMasjidPayRemixProps> = ({
       adminDonation: adminFeeToMosque,
       total: finalNominal + adminFeeToMosque,
       method: paymentMethod === 'qris' ? 'QRIS Syariah Multi-Bank' : paymentMethod === 'voucher' ? 'Voucher Berkah Digital' : 'Bank Syariah Direct',
-      donorName: 'Ahmad Fauzi (Hamba Allah)'
+      donorName: cleanDonor,
+      isOfflinePending: isOffline,
+      unlockedMilestone: newlyUnlockedBadge,
+      isMonthlyRecurring,
+      recurringDayOfMonth,
     });
 
-    onShowToast(`Alhamdulillah! Transaksi berhasil dan Infaq Rp ${adminFeeToMosque.toLocaleString('id-ID')} telah disalurkan ke kas ${selectedMosque.name}`);
+    onShowToast(
+      isOffline
+        ? `Mode Offline: Transaksi ${txCode} disimpan di IndexedDB & siap disinkronkan saat koneksi pulih.`
+        : newlyUnlockedBadge
+          ? `Alhamdulillah! ${cleanDonor} meraih Lencana Digital baru: ${newlyUnlockedBadge.title}!`
+          : isMonthlyRecurring
+            ? `Alhamdulillah! Infaq Rp ${adminFeeToMosque.toLocaleString('id-ID')} tersalurkan & preferensi rutin bulanan (tgl ${recurringDayOfMonth}) tersimpan.`
+            : `Alhamdulillah! Transaksi berhasil dan Infaq Rp ${adminFeeToMosque.toLocaleString('id-ID')} telah disalurkan ke kas ${selectedMosque.name}`
+    );
   };
 
   const handleVerifyCoupon = () => {
@@ -566,10 +913,14 @@ export const SmartMasjidPayRemix: React.FC<SmartMasjidPayRemixProps> = ({
   const copyReceiptToClipboard = () => {
     if (!lastReceipt) return;
     sounds.playClick();
+    const recurringLine = lastReceipt.isMonthlyRecurring
+      ? `Frekuensi: Donasi Rutin Bulanan (Setiap Tgl ${lastReceipt.recurringDayOfMonth || 1})\n`
+      : '';
     const text = `*BUKTI TRANSAKSI & INFAQ SMART MASJIDPAY*\n` +
       `No Transaksi: ${lastReceipt.txId}\n` +
       `Masjid: ${lastReceipt.mosqueName}\n` +
       `Peruntukan Infaq: ${lastReceipt.allocationTitle}\n` +
+      recurringLine +
       `Nominal: Rp ${lastReceipt.nominal.toLocaleString('id-ID')}\n` +
       `Biaya Admin (100% Infaq Masjid): Rp ${lastReceipt.adminDonation.toLocaleString('id-ID')}\n` +
       `Total: Rp ${lastReceipt.total.toLocaleString('id-ID')}\n` +
@@ -641,9 +992,136 @@ export const SmartMasjidPayRemix: React.FC<SmartMasjidPayRemixProps> = ({
     onShowToast('Ringkasan pengawasan keuangan berhasil disalin ke clipboard.');
   };
 
+  // Generate & download formatted PDF summary of all recorded Infaq transactions
+  const handleDownloadMonthlyPdf = () => {
+    sounds.playClick();
+    generateMonthlyInfaqPdf({
+      records: infaqHistory,
+      periodLabel: new Date().toLocaleDateString('id-ID', { month: 'long', year: 'numeric' }),
+    });
+    sounds.playSuccess();
+    onShowToast(`Laporan PDF Bulanan (${infaqHistory.length} transaksi Infaq) berhasil dibuat dan diunduh.`);
+  };
+
+  // Execute Admin Automated Recurring Infaq Transfer to Beneficiary Masjid Accounts
+  const handleExecuteAutomatedTransfer = ({
+    rule,
+    targetAccounts,
+  }: {
+    rule: RecurringInfaqTransferRule;
+    targetAccounts: BeneficiaryMasjidAccount[];
+  }) => {
+    sounds.playSuccess();
+    const now = new Date();
+    const nowIso = now.toISOString();
+    const formattedDate =
+      now.toLocaleDateString('id-ID', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      }) +
+      ', ' +
+      now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+
+    const createdInfaqRecords: InfaqTransactionRecord[] = [];
+    const freqLabel = rule.frequency === 'WEEKLY' ? 'Mingguan' : 'Bulanan';
+
+    targetAccounts.forEach((acc, idx) => {
+      const txCode =
+        'AUTO-' + Math.random().toString(36).substring(2, 8).toUpperCase();
+      const newTxHash =
+        'e2ee_' +
+        Math.random().toString(16).substring(2, 18) +
+        Math.random().toString(16).substring(2, 18);
+      const auditId = `AUD-DSNMUI-AUTO-${Date.now().toString().slice(-5)}${idx}`;
+      const bankChannel = (acc.bankCode || 'BI_FAST_SYARIAH') as BankChannel;
+
+      const newTx: Transaction = {
+        id: `tx-auto-${Date.now()}-${idx}`,
+        voucherId: 'vch-auto-infaq',
+        voucherCode: txCode,
+        voucherTitle: `Auto-Infaq (${freqLabel}): ${acc.masjidName}`,
+        amount: rule.amountPerAccount,
+        currency: 'IDR',
+        type: 'TRANSFER',
+        status: isOffline ? 'PENDING' : 'SUCCESS',
+        merchantName: `${acc.masjidName} (${acc.bankName} · ${acc.accountNumber})`,
+        bankChannel,
+        timestamp: nowIso,
+        endToEndHash: newTxHash,
+        shariaAuditId: auditId,
+        feeUjrah: adminFeeToMosque,
+        location: acc.location,
+        isTamperProof: true,
+        ipAddress: '192.168.1.1',
+        beneficiary: `${acc.masjidName} (${acc.accountHolder})`,
+        details: `${isOffline ? '[OFFLINE INDEXEDDB] ' : ''}[AUTO-TRANSFER ${rule.frequency}] ${rule.ruleTitle} -> ${acc.bankName} ${acc.accountNumber} a.n. ${acc.accountHolder}. Akad: ${rule.shariaContract}.`,
+      };
+
+      const newInfaqRecord: InfaqTransactionRecord = {
+        id: `infaq-auto-${Date.now()}-${idx}`,
+        txCode,
+        date: formattedDate,
+        timestamp: nowIso,
+        mosqueId: acc.masjidId,
+        mosqueName: acc.masjidName,
+        allocationId: rule.allocationId,
+        allocationTitle: rule.allocationTitle,
+        donorName: `Admin Treasury (${freqLabel})`,
+        donorMaskedPhone: `${acc.bankName.split(' ')[0]} · ${acc.accountNumber}`,
+        paymentMethod: 'BANK_SYARIAH',
+        channelName: `${acc.bankName} (${acc.accountNumber})`,
+        baseAmount: rule.amountPerAccount,
+        infaqAdminFee: adminFeeToMosque,
+        totalAmount: rule.amountPerAccount + adminFeeToMosque,
+        status: isOffline ? 'OFFLINE_PENDING' : 'SUCCESS',
+        auditId,
+        sha256Hash: newTxHash,
+        notes: `[AUTO-TRANSFER ${rule.frequency}] ${rule.ruleTitle} · Rekening ${acc.bankName} ${acc.accountNumber} a.n. ${acc.accountHolder}.`,
+      };
+
+      if (isOffline && onQueueOfflineTransaction) {
+        void onQueueOfflineTransaction({
+          queueId: `q-auto-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
+          kind: 'SMART_MASJID_INFAQ',
+          transaction: newTx,
+          infaqRecord: newInfaqRecord,
+          queuedAt: nowIso,
+          syncStatus: 'PENDING',
+          retryCount: 0,
+        });
+      } else {
+        if (onAddTransaction) {
+          onAddTransaction(newTx);
+        }
+        createdInfaqRecords.push(newInfaqRecord);
+      }
+    });
+
+    if (!isOffline && createdInfaqRecords.length > 0) {
+      setLocalInfaqHistory((prev) => [...createdInfaqRecords, ...prev]);
+    }
+
+    const totalCycleAmount = rule.amountPerAccount * targetAccounts.length;
+    onShowToast(
+      isOffline
+        ? `Mode Offline: ${targetAccounts.length} transfer otomatis "${rule.ruleTitle}" (Rp ${totalCycleAmount.toLocaleString('id-ID')}) dimasukkan ke antrean IndexedDB.`
+        : `Transfer Infaq Otomatis (${freqLabel}) sebesar Rp ${totalCycleAmount.toLocaleString('id-ID')} ke ${targetAccounts.length} rekening masjid berhasil dieksekusi.`
+    );
+  };
+
   return (
     <div className="space-y-6 animate-fade-in" id="smart-masjidpay-container">
-      
+      {/* Top Monthly Infaq Comparison & Sparkline Summary Widget */}
+      <MonthlyInfaqSparklineSummary
+        currentLang={currentLang}
+        infaqHistory={infaqHistory}
+        baseMosquePoolTotal={initialMosques.reduce(
+          (acc, m) => acc + m.totalDonationCollected,
+          0
+        )}
+      />
+
       {/* Hero Banner: Identity & Value Proposition */}
       <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-emerald-950 via-[#0B2319] to-teal-950 border border-emerald-500/30 p-6 sm:p-8 text-white shadow-xl">
         <div className="absolute -top-12 -right-12 w-64 h-64 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
@@ -681,7 +1159,7 @@ export const SmartMasjidPayRemix: React.FC<SmartMasjidPayRemixProps> = ({
           </div>
 
           {/* Quick Counter Card */}
-          <div className="bg-white/10 backdrop-blur-md rounded-xl p-4 border border-white/15 min-w-[240px] text-center space-y-2 shrink-0">
+          <div className="bg-white/10 backdrop-blur-md rounded-xl p-4 border border-white/15 min-w-[240px] text-center space-y-2.5 shrink-0">
             <span className="text-[11px] uppercase tracking-wider text-emerald-300 font-semibold block">
               Infaq Admin Fee Terkumpul
             </span>
@@ -692,9 +1170,40 @@ export const SmartMasjidPayRemix: React.FC<SmartMasjidPayRemixProps> = ({
               <HeartHandshake className="w-3.5 h-3.5 text-rose-400" />
               <span>Dari {(51200 + infaqHistory.length).toLocaleString('id-ID')} Transaksi Jamaah</span>
             </p>
+            <div className="flex flex-col gap-2 pt-1">
+              <button
+                id="hero-download-monthly-infaq-report-btn"
+                type="button"
+                onClick={handleDownloadMonthlyPdf}
+                className="w-full px-3 py-2 rounded-lg bg-white/15 hover:bg-white/25 text-white font-bold text-[11px] border border-white/20 flex items-center justify-center gap-1.5 transition-all"
+                title="Unduh ringkasan PDF resmi seluruh transaksi Infaq bulanan"
+              >
+                <FileText className="w-3.5 h-3.5 text-emerald-300" />
+                <span>Download Monthly Infaq Report</span>
+              </button>
+
+              <button
+                id="hero-share-achievement-btn"
+                type="button"
+                onClick={() => handleOpenShareAchievement()}
+                className="w-full px-3 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-[11px] flex items-center justify-center gap-1.5 transition-all shadow-sm"
+                title="Buat kartu gambar pencapaian donatur untuk dibagikan ke media sosial"
+              >
+                <Share2 className="w-3.5 h-3.5" />
+                <span>Share Achievement</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>
+
+      {/* Monthly Goal Tracker (Admin-configurable Infaq target + Progress Ring + Remaining Estimation) */}
+      <MonthlyGoalTracker
+        collectedAmount={totalInfaqAdminCollected}
+        transactionCount={infaqHistory.length}
+        avgInfaqPerTx={adminFeeToMosque}
+        onShowToast={onShowToast}
+      />
 
       {/* Mode Navigation Tabs: Simple & Clean (Includes Historical Oversight) */}
       <div className="flex flex-wrap bg-slate-100 dark:bg-[#121215] p-1.5 rounded-xl border border-slate-200 dark:border-white/[0.08] max-w-3xl mx-auto gap-1">
@@ -909,6 +1418,23 @@ export const SmartMasjidPayRemix: React.FC<SmartMasjidPayRemixProps> = ({
                 </div>
               </div>
 
+              {/* Donor Name Input for Recurring Milestone Attribution */}
+              <div className="space-y-2 pt-1">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                    Nama Donatur (Pencatatan Milestone):
+                  </label>
+                  <span className="text-[10px] text-slate-400">Opsional</span>
+                </div>
+                <input
+                  type="text"
+                  value={donorNameInput}
+                  onChange={(e) => setDonorNameInput(e.target.value)}
+                  placeholder="Masukkan nama donatur..."
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#16161A] text-slate-900 dark:text-white text-xs font-semibold focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                />
+              </div>
+
               {/* Payment Method Selector */}
               <div className="space-y-2 pt-2">
                 <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
@@ -1000,11 +1526,97 @@ export const SmartMasjidPayRemix: React.FC<SmartMasjidPayRemixProps> = ({
                 )}
               </div>
 
+              {/* Monthly Recurring Donation Preference Toggle (Persisted in Local Profile Settings) */}
+              <div
+                className={`p-3.5 rounded-xl border transition-colors ${
+                  isMonthlyRecurring
+                    ? 'bg-emerald-500/[0.07] dark:bg-emerald-500/[0.09] border-emerald-500/40'
+                    : 'bg-slate-50 dark:bg-white/[0.03] border-slate-200 dark:border-white/[0.08]'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <div
+                      className={`w-9 h-9 rounded-lg border flex items-center justify-center shrink-0 mt-0.5 transition-colors ${
+                        isMonthlyRecurring
+                          ? 'bg-emerald-600 border-emerald-600 text-white'
+                          : 'bg-white dark:bg-[#16161A] border-slate-200 dark:border-white/[0.08] text-slate-500 dark:text-slate-400'
+                      }`}
+                    >
+                      <Repeat className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <label
+                        htmlFor="toggle-monthly-recurring-infaq"
+                        className="text-xs font-bold text-slate-900 dark:text-white cursor-pointer block leading-snug"
+                      >
+                        Make this a monthly recurring donation
+                      </label>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+                        {isMonthlyRecurring
+                          ? `Tersimpan di profil lokal · Aktif setiap tanggal ${recurringDayOfMonth} per bulan.`
+                          : 'Aktifkan untuk menyimpan jadwal Infaq rutin bulanan di pengaturan profil lokal.'}
+                      </p>
+                    </div>
+                  </div>
+
+                  <button
+                    id="toggle-monthly-recurring-infaq"
+                    type="button"
+                    role="switch"
+                    aria-checked={isMonthlyRecurring}
+                    aria-label="Make this a monthly recurring donation"
+                    onClick={handleToggleMonthlyRecurring}
+                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                      isMonthlyRecurring
+                        ? 'bg-emerald-600 border-emerald-600'
+                        : 'bg-slate-300 dark:bg-white/15 border-slate-300 dark:border-white/10'
+                    }`}
+                  >
+                    <span
+                      className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform duration-150 ${
+                        isMonthlyRecurring ? 'translate-x-5' : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                {isMonthlyRecurring && (
+                  <div className="mt-3 pt-3 border-t border-emerald-500/20 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-[11px]">
+                    <div className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
+                      <Calendar className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      <label htmlFor="recurring-day-select" className="font-semibold whitespace-nowrap">
+                        Tanggal Rutin:
+                      </label>
+                      <select
+                        id="recurring-day-select"
+                        value={recurringDayOfMonth}
+                        onChange={(e) => handleChangeRecurringDay(Number(e.target.value))}
+                        className="px-2 py-1 rounded-lg border border-emerald-500/30 bg-white dark:bg-[#16161A] text-slate-900 dark:text-white font-mono text-[11px] font-bold focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                      >
+                        {Array.from({ length: 28 }, (_, idx) => idx + 1).map((day) => (
+                          <option key={day} value={day}>
+                            Setiap Tgl {day}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="text-emerald-700 dark:text-emerald-300 font-mono tabular-nums text-[11px]">
+                      Berikutnya: {getNextMonthlyScheduleLabel(recurringDayOfMonth)} ·{' '}
+                      <span className="font-semibold">
+                        Profil disimpan {new Date(profileSavedAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </div>
+
               {/* Cost & Infaq Breakdown Summary */}
               <div className="p-4 rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200 dark:border-white/[0.08] space-y-2 text-xs">
                 <div className="flex items-center justify-between text-slate-600 dark:text-slate-400">
                   <span>Nominal Transaksi</span>
-                  <span className="font-mono font-bold text-slate-900 dark:text-white">
+                  <span className="font-mono font-bold text-slate-900 dark:text-white tabular-nums">
                     Rp {(customAmountStr ? parseInt(customAmountStr, 10) || 0 : amount).toLocaleString('id-ID')}
                   </span>
                 </div>
@@ -1014,14 +1626,26 @@ export const SmartMasjidPayRemix: React.FC<SmartMasjidPayRemixProps> = ({
                     <Heart className="w-3.5 h-3.5 fill-current" />
                     Biaya Admin (100% Infaq {selectedMosque.name})
                   </span>
-                  <span className="font-mono font-bold">
+                  <span className="font-mono font-bold tabular-nums">
                     +Rp {adminFeeToMosque.toLocaleString('id-ID')}
                   </span>
                 </div>
 
+                {isMonthlyRecurring && (
+                  <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
+                    <span className="flex items-center gap-1.5">
+                      <Repeat className="w-3.5 h-3.5 text-emerald-500" />
+                      Jadwal Donasi Rutin (Profil Lokal)
+                    </span>
+                    <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
+                      Bulanan · Setiap Tgl {recurringDayOfMonth}
+                    </span>
+                  </div>
+                )}
+
                 <div className="pt-2 border-t border-slate-200 dark:border-white/[0.08] flex items-center justify-between text-sm font-extrabold text-slate-900 dark:text-white">
                   <span>Total yang Dibayarkan</span>
-                  <span className="font-mono text-emerald-600 dark:text-emerald-400 text-base">
+                  <span className="font-mono text-emerald-600 dark:text-emerald-400 text-base tabular-nums">
                     Rp {((customAmountStr ? parseInt(customAmountStr, 10) || 0 : amount) + adminFeeToMosque).toLocaleString('id-ID')}
                   </span>
                 </div>
@@ -1032,6 +1656,15 @@ export const SmartMasjidPayRemix: React.FC<SmartMasjidPayRemixProps> = ({
                 </div>
               </div>
 
+              {isOffline && (
+                <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-800 dark:text-amber-300 text-[11px] flex items-center gap-2">
+                  <WifiOff className="w-4 h-4 text-amber-500 shrink-0" />
+                  <span>
+                    <strong>Koneksi Offline:</strong> Pembayaran tetap dicatat ke penyimpanan lokal <strong>IndexedDB</strong> dan dapat disinkronkan saat koneksi kembali.
+                  </span>
+                </div>
+              )}
+
               {/* Submit Button */}
               <button
                 type="button"
@@ -1039,7 +1672,11 @@ export const SmartMasjidPayRemix: React.FC<SmartMasjidPayRemixProps> = ({
                 className="w-full py-3.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-extrabold text-sm shadow-md shadow-emerald-600/20 flex items-center justify-center gap-2 transition-all hover:scale-[1.01]"
               >
                 <Sparkles className="w-4 h-4 text-amber-300" />
-                <span>Bayar Sekarang & Salurkan Infaq (1 Klik)</span>
+                <span>
+                  {isOffline
+                    ? 'Simpan Transaksi Offline (IndexedDB)'
+                    : 'Bayar Sekarang & Salurkan Infaq (1 Klik)'}
+                </span>
                 <ArrowRight className="w-4 h-4" />
               </button>
 
@@ -1451,6 +2088,17 @@ export const SmartMasjidPayRemix: React.FC<SmartMasjidPayRemixProps> = ({
 
               <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                 <button
+                  id="download-monthly-infaq-report-btn"
+                  type="button"
+                  onClick={handleDownloadMonthlyPdf}
+                  className="flex-1 sm:flex-none px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-all shadow-xs"
+                  title="Unduh Laporan Bulanan Infaq berformat PDF A4 Resmi"
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  <span>Download Monthly Infaq Report</span>
+                </button>
+
+                <button
                   type="button"
                   onClick={handleExportCsv}
                   className="flex-1 sm:flex-none px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-all shadow-xs"
@@ -1675,10 +2323,17 @@ export const SmartMasjidPayRemix: React.FC<SmartMasjidPayRemixProps> = ({
 
                         {/* Status */}
                         <td className="py-3 px-4 text-center">
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/25">
-                            <CheckCircle2 className="w-3 h-3" />
-                            <span>Sah DSN-MUI</span>
-                          </span>
+                          {item.status === 'OFFLINE_PENDING' ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/25">
+                              <Clock className="w-3 h-3" />
+                              <span>Pending Sync (IndexedDB)</span>
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/25">
+                              <CheckCircle2 className="w-3 h-3" />
+                              <span>Sah DSN-MUI</span>
+                            </span>
+                          )}
                         </td>
 
                         {/* Action buttons */}
@@ -1886,21 +2541,68 @@ export const SmartMasjidPayRemix: React.FC<SmartMasjidPayRemixProps> = ({
         </div>
       )}
 
+      {/* Admin Automated Recurring Infaq Transfers (Weekly / Monthly -> Beneficiary Masjid Accounts) */}
+      <AdminRecurringInfaqTransfers
+        allocations={infaqAllocations.map((a) => ({ id: a.id, title: a.title }))}
+        isOffline={isOffline}
+        onExecuteAutomatedTransfer={handleExecuteAutomatedTransfer}
+        onShowToast={onShowToast}
+      />
+
+      {/* Chronological D3 Heatmap Visualization (Peak Infaq Collection Times) */}
+      <InfaqChronologicalHeatmap records={infaqHistory} />
+
+      {/* Top 5 Recurring Donors Leaderboard */}
+      <InfaqTopDonorsLeaderboard
+        records={infaqHistory}
+        onViewFullHistory={() => setActiveMode('history')}
+      />
+
+      {/* Donor Milestone Digital Badge System */}
+      <DonorMilestoneSystem
+        records={infaqHistory}
+        onShowToast={onShowToast}
+        onOpenShareAchievement={handleOpenShareAchievement}
+      />
+
+      {/* Share Achievement Social Image Card Modal */}
+      <ShareAchievementModal
+        isOpen={isShareAchievementOpen}
+        onClose={() => setIsShareAchievementOpen(false)}
+        donors={donorMilestoneProfiles}
+        initialDonorKey={shareTargetDonorKey}
+        onShowToast={onShowToast}
+      />
+
       {/* POPUP 1: RECEIPT MODAL AFTER IMMEDIATE TRANSACTION */}
       {lastReceipt && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs animate-fade-in">
           <div className="w-full max-w-md rounded-2xl bg-white dark:bg-[#121215] border border-slate-200 dark:border-white/[0.1] p-6 shadow-2xl space-y-5 animate-in zoom-in-95 duration-150">
             
-            {/* Header with Green Badge */}
+            {/* Header with Green / Amber Badge */}
             <div className="text-center space-y-2">
-              <div className="w-14 h-14 rounded-full bg-emerald-500/10 border-2 border-emerald-500/30 flex items-center justify-center mx-auto text-emerald-600 dark:text-emerald-400">
-                <CheckCircle2 className="w-8 h-8" />
+              <div
+                className={`w-14 h-14 rounded-full border-2 flex items-center justify-center mx-auto ${
+                  lastReceipt.isOfflinePending
+                    ? 'bg-amber-500/10 border-amber-500/30 text-amber-600 dark:text-amber-400'
+                    : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-400'
+                }`}
+              >
+                {lastReceipt.isOfflinePending ? (
+                  <Database className="w-7 h-7" />
+                ) : (
+                  <CheckCircle2 className="w-8 h-8" />
+                )}
               </div>
               <h3 className="font-extrabold text-lg text-slate-900 dark:text-white">
-                Transaksi & Infaq Berhasil!
+                {lastReceipt.isOfflinePending
+                  ? 'Tersimpan Offline di IndexedDB!'
+                  : 'Transaksi & Infaq Berhasil!'}
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 font-serif italic">
-                "Jazakumullah Khairan Katsiran. Semoga Allah melipatgandakan rezeki dan menjadikannya amal jariyah."
+                {lastReceipt.isOfflinePending
+                  ? 'Catatan aman di antrean IndexedDB perangkat dan siap dikirim saat koneksi pulih (Sync Now).'
+                  : '"Jazakumullah Khairan Katsiran. Semoga Allah melipatgandakan rezeki dan menjadikannya amal jariyah."'}
               </p>
             </div>
 
@@ -1923,6 +2625,15 @@ export const SmartMasjidPayRemix: React.FC<SmartMasjidPayRemixProps> = ({
                 <span className="text-emerald-600 dark:text-emerald-400 font-semibold">{lastReceipt.allocationTitle}</span>
               </div>
 
+              {lastReceipt.isMonthlyRecurring && (
+                <div className="flex justify-between text-slate-500 dark:text-slate-400">
+                  <span>Frekuensi (Profil Lokal)</span>
+                  <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">
+                    Rutin Bulanan · Tgl {lastReceipt.recurringDayOfMonth || 1}
+                  </span>
+                </div>
+              )}
+
               <div className="pt-2 border-t border-slate-200 dark:border-white/[0.08] flex justify-between">
                 <span className="text-slate-600 dark:text-slate-400">Nominal Belanja/Bayar</span>
                 <span className="font-mono font-bold text-slate-800 dark:text-slate-200">
@@ -1943,27 +2654,65 @@ export const SmartMasjidPayRemix: React.FC<SmartMasjidPayRemixProps> = ({
               </div>
             </div>
 
-            {/* Action Buttons */}
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={copyReceiptToClipboard}
-                className="py-2.5 px-3 rounded-xl bg-slate-100 dark:bg-white/[0.06] hover:bg-slate-200 dark:hover:bg-white/10 text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center justify-center gap-1.5 transition-all"
-              >
-                <Share2 className="w-4 h-4" />
-                <span>Salin Struk (WA)</span>
-              </button>
+            {lastReceipt.unlockedMilestone && (
+              <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center gap-3 text-xs">
+                <div className="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                  <Award className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <div className="font-bold text-amber-900 dark:text-amber-200">
+                    Milestone Lencana Terbuka: {lastReceipt.unlockedMilestone.title}
+                  </div>
+                  <p className="text-[11px] text-amber-800/80 dark:text-amber-300/80">
+                    {lastReceipt.donorName} mencapai ambang kumulatif Rp{' '}
+                    {lastReceipt.unlockedMilestone.threshold.toLocaleString('id-ID')}.
+                  </p>
+                </div>
+              </div>
+            )}
 
+            {/* Action Buttons */}
+            <div className="space-y-2">
               <button
                 type="button"
                 onClick={() => {
-                  sounds.playClick();
+                  const key = buildDonorKey(
+                    lastReceipt.donorName,
+                    donorMilestoneProfiles.find(
+                      (d) =>
+                        d.donorName.toLowerCase() === lastReceipt.donorName.toLowerCase()
+                    )?.maskedPhone
+                  );
                   setLastReceipt(null);
+                  handleOpenShareAchievement(key);
                 }}
-                className="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-all shadow-xs"
+                className="w-full py-2.5 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs flex items-center justify-center gap-1.5 transition-all shadow-xs"
               >
-                <span>Tutup & Selesai</span>
+                <Award className="w-4 h-4" />
+                <span>Share Achievement</span>
               </button>
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={copyReceiptToClipboard}
+                  className="py-2.5 px-3 rounded-xl bg-slate-100 dark:bg-white/[0.06] hover:bg-slate-200 dark:hover:bg-white/10 text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center justify-center gap-1.5 transition-all"
+                >
+                  <Share2 className="w-4 h-4" />
+                  <span>Salin Struk (WA)</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    sounds.playClick();
+                    setLastReceipt(null);
+                  }}
+                  className="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-all shadow-xs"
+                >
+                  <span>Tutup & Selesai</span>
+                </button>
+              </div>
             </div>
 
           </div>

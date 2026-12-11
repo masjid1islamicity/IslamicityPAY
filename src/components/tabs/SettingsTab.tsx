@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Settings,
   FolderPlus,
@@ -43,10 +43,20 @@ import {
   Clock,
   Layers,
   KeyRound,
-  DownloadCloud
+  DownloadCloud,
+  Repeat,
+  Calendar,
+  UserCheck
 } from 'lucide-react';
 import { Language } from '../../types';
 import { sounds } from '../../utils/soundEffects';
+import {
+  loadUserProfileSettings,
+  saveUserProfileSettings,
+  subscribeUserProfileSettings,
+  getNextMonthlyScheduleLabel,
+  UserProfileSettings,
+} from '../../utils/userProfileSettings';
 
 interface SettingsTabProps {
   currentLang: Language;
@@ -140,6 +150,41 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ currentLang, onLanguag
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3500);
+  };
+
+  // Local Donor Profile Settings (synced with Smart MasjidPay Infaq form)
+  const [donorProfile, setDonorProfile] = useState<UserProfileSettings>(() =>
+    loadUserProfileSettings()
+  );
+
+  useEffect(() => {
+    return subscribeUserProfileSettings((next) => {
+      setDonorProfile(next);
+    });
+  }, []);
+
+  const handleToggleProfileRecurring = () => {
+    sounds.playToggle();
+    const nextValue = !donorProfile.monthlyRecurringDonation;
+    const saved = saveUserProfileSettings({ monthlyRecurringDonation: nextValue });
+    setDonorProfile(saved);
+    showToast(
+      nextValue
+        ? `Preferensi 'Make this a monthly recurring donation' diaktifkan (setiap tanggal ${saved.recurringDayOfMonth}).`
+        : 'Preferensi donasi rutin bulanan pada profil lokal dinonaktifkan.'
+    );
+  };
+
+  const handleUpdateProfileDay = (day: number) => {
+    sounds.playClick();
+    const saved = saveUserProfileSettings({ recurringDayOfMonth: day });
+    setDonorProfile(saved);
+    showToast(`Tanggal donasi rutin profil lokal diperbarui ke tanggal ${saved.recurringDayOfMonth}.`);
+  };
+
+  const handleUpdateProfileDonorName = (name: string) => {
+    const saved = saveUserProfileSettings({ preferredDonorName: name });
+    setDonorProfile(saved);
   };
 
   // ====================================================
@@ -826,6 +871,115 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ currentLang, onLanguag
             </span>
           </button>
 
+        </div>
+      </div>
+
+      {/* Local Donor Profile & Recurring Infaq Preference */}
+      <div className="p-5 rounded-2xl bg-white dark:bg-[#121215] border border-slate-200 dark:border-white/[0.08] space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+              <UserCheck className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                Preferensi Profil Lokal Donatur
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Pengaturan donasi rutin bulanan tersimpan secara lokal di perangkat ini dan sinkron dengan formulir Infaq Smart MasjidPay.
+              </p>
+            </div>
+          </div>
+
+          <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 shrink-0">
+            Status: {donorProfile.monthlyRecurringDonation ? 'Aktif Bulanan' : 'Nonaktif'}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-4 pt-3 border-t border-slate-100 dark:border-white/[0.06] items-center">
+          <div className="md:col-span-6 flex items-center justify-between gap-3 p-3.5 rounded-xl bg-slate-50 dark:bg-[#16161A] border border-slate-200 dark:border-white/[0.08]">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <Repeat
+                className={`w-4 h-4 shrink-0 ${
+                  donorProfile.monthlyRecurringDonation
+                    ? 'text-emerald-600 dark:text-emerald-400'
+                    : 'text-slate-400'
+                }`}
+              />
+              <div className="min-w-0">
+                <label
+                  htmlFor="settings-toggle-monthly-recurring"
+                  className="text-xs font-bold text-slate-900 dark:text-white cursor-pointer block"
+                >
+                  Make this a monthly recurring donation
+                </label>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400 block">
+                  {donorProfile.monthlyRecurringDonation
+                    ? `Jadwal berikutnya: ${getNextMonthlyScheduleLabel(donorProfile.recurringDayOfMonth)}`
+                    : 'Aktifkan donasi otomatis setiap bulan'}
+                </span>
+              </div>
+            </div>
+
+            <button
+              id="settings-toggle-monthly-recurring"
+              type="button"
+              role="switch"
+              aria-checked={donorProfile.monthlyRecurringDonation}
+              aria-label="Make this a monthly recurring donation"
+              onClick={handleToggleProfileRecurring}
+              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                donorProfile.monthlyRecurringDonation
+                  ? 'bg-emerald-600 border-emerald-600'
+                  : 'bg-slate-300 dark:bg-white/15 border-slate-300 dark:border-white/10'
+              }`}
+            >
+              <span
+                className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform duration-150 ${
+                  donorProfile.monthlyRecurringDonation ? 'translate-x-5' : 'translate-x-1'
+                }`}
+              />
+            </button>
+          </div>
+
+          <div className="md:col-span-3 space-y-1">
+            <label
+              htmlFor="settings-profile-donor-name"
+              className="text-[11px] font-bold text-slate-700 dark:text-slate-300 block"
+            >
+              Nama Donatur Profil
+            </label>
+            <input
+              id="settings-profile-donor-name"
+              type="text"
+              value={donorProfile.preferredDonorName}
+              onChange={(e) => handleUpdateProfileDonorName(e.target.value)}
+              placeholder="Nama donatur..."
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-[#16161A] text-slate-900 dark:text-white text-xs font-semibold focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+            />
+          </div>
+
+          <div className="md:col-span-3 space-y-1">
+            <label
+              htmlFor="settings-profile-recurring-day"
+              className="text-[11px] font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1"
+            >
+              <Calendar className="w-3.5 h-3.5 text-emerald-500" />
+              <span>Tanggal Eksekusi Bulanan</span>
+            </label>
+            <select
+              id="settings-profile-recurring-day"
+              value={donorProfile.recurringDayOfMonth}
+              onChange={(e) => handleUpdateProfileDay(Number(e.target.value))}
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-[#16161A] text-slate-900 dark:text-white text-xs font-mono font-bold focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+            >
+              {Array.from({ length: 28 }, (_, idx) => idx + 1).map((day) => (
+                <option key={day} value={day}>
+                  Setiap Tanggal {day}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
       </div>
 

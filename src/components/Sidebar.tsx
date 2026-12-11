@@ -15,7 +15,8 @@ import {
   Layout,
   X,
   ShieldCheck,
-  HeartHandshake
+  HeartHandshake,
+  Globe2
 } from 'lucide-react';
 import { Language, NavigationTab } from '../types';
 import { translations } from '../utils/translations';
@@ -147,6 +148,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
       icon: Sparkles,
       badge: 'AI Sharia',
       badgeColor: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20',
+    },
+    {
+      id: 'sdg_impact',
+      label: t.nav.sdgImpact || 'Peta SDGs & ESG',
+      icon: Globe2,
+      badge: 'SDGs',
+      badgeColor: 'bg-teal-500/10 text-teal-600 dark:text-teal-400 border border-teal-500/20',
     },
     {
       id: 'settings',

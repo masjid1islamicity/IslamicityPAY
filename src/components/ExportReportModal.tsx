@@ -13,7 +13,14 @@ import {
 } from 'lucide-react';
 import { Voucher, Transaction, AuditLog, Language } from '../types';
 import { translations } from '../utils/translations';
-import { exportVouchersToExcel, generateOfficialAuditPdf, exportToCsv } from '../utils/exportUtils';
+import {
+  exportVouchersToExcel,
+  generateOfficialAuditPdf,
+  exportLedgerTransactionsToCsv,
+  exportVouchersLedgerToCsv,
+  exportAuditLedgerToCsv,
+  exportFullCombinedLedgerToCsv,
+} from '../utils/exportUtils';
 import { sounds } from '../utils/soundEffects';
 
 interface ExportReportModalProps {
@@ -35,6 +42,7 @@ export const ExportReportModal: React.FC<ExportReportModalProps> = ({
 }) => {
   const t = translations[currentLang];
   const [reportType, setReportType] = useState<'ALL' | 'DAILY_RECON' | 'DSN_AUDIT' | 'MERCHANT_SETTLEMENT'>('ALL');
+  const [csvLedgerScope, setCsvLedgerScope] = useState<'COMBINED' | 'TRANSACTIONS' | 'VOUCHERS' | 'AUDIT'>('COMBINED');
   const [includeAuditHashes, setIncludeAuditHashes] = useState(true);
   const [includeShariaSeals, setIncludeShariaSeals] = useState(true);
   const [isExporting, setIsExporting] = useState(false);
@@ -81,21 +89,20 @@ export const ExportReportModal: React.FC<ExportReportModalProps> = ({
     setIsExporting(true);
     sounds.playClick();
     setTimeout(() => {
-      const csvData = transactions.map(t => ({
-        id: t.id,
-        voucher_code: t.voucherCode,
-        amount: t.amount,
-        bank: t.bankChannel,
-        status: t.status,
-        timestamp: t.timestamp,
-        e2ee_hash: t.endToEndHash,
-      }));
-      exportToCsv(csvData, 'IslamiCityPay_Transactions_Stream');
+      if (csvLedgerScope === 'TRANSACTIONS') {
+        exportLedgerTransactionsToCsv(transactions);
+      } else if (csvLedgerScope === 'VOUCHERS') {
+        exportVouchersLedgerToCsv(vouchers);
+      } else if (csvLedgerScope === 'AUDIT') {
+        exportAuditLedgerToCsv(auditLogs);
+      } else {
+        exportFullCombinedLedgerToCsv(vouchers, transactions, auditLogs);
+      }
       setIsExporting(false);
       setExportSuccess('CSV');
       sounds.playSuccess();
       setTimeout(() => setExportSuccess(null), 3000);
-    }, 600);
+    }, 350);
   };
 
   return (
@@ -189,6 +196,38 @@ export const ExportReportModal: React.FC<ExportReportModalProps> = ({
               Pilih Format Dokumen Ekspor:
             </div>
 
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                Cakupan Data Ekspor CSV Ledger:
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                {(
+                  [
+                    { id: 'COMBINED', label: 'Semua Ledger' },
+                    { id: 'TRANSACTIONS', label: `Transaksi (${transactions.length})` },
+                    { id: 'VOUCHERS', label: `Voucher (${vouchers.length})` },
+                    { id: 'AUDIT', label: `Audit Log (${auditLogs.length})` },
+                  ] as const
+                ).map((scope) => (
+                  <button
+                    key={scope.id}
+                    type="button"
+                    onClick={() => {
+                      sounds.playClick();
+                      setCsvLedgerScope(scope.id);
+                    }}
+                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors ${
+                      csvLedgerScope === scope.id
+                        ? 'bg-blue-600 text-white border-blue-600'
+                        : 'bg-slate-50 dark:bg-[#16161A] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-white/[0.08] hover:border-blue-400'
+                    }`}
+                  >
+                    {scope.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {/* PDF Export */}
               <button
@@ -223,7 +262,7 @@ export const ExportReportModal: React.FC<ExportReportModalProps> = ({
               >
                 <Layers className="w-6 h-6 text-blue-600 dark:text-blue-400" />
                 <span className="font-bold text-xs">Raw CSV Ledger</span>
-                <span className="text-[10px] text-blue-600/80 dark:text-blue-400/80 font-mono">Import BI-FAST</span>
+                <span className="text-[10px] text-blue-600/80 dark:text-blue-400/80 font-mono">UTF-8 Spreadsheet</span>
               </button>
             </div>
           </div>

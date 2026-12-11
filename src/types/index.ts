@@ -111,12 +111,21 @@ export interface BankIntegration {
   endpointUrl: string;
 }
 
+export interface DsnMuiCheckItem {
+  code: string;
+  label: string;
+  passed: boolean;
+  detail: string;
+}
+
 export interface RecurringVoucherSchedule {
   id: string;
   programTitle: string;
+  programType?: 'ZAKAT' | 'INFAQ' | 'GENERAL_ZISWAF';
   category: VoucherCategory;
   shariaContract: ShariaContract;
   frequency: 'WEEKLY' | 'MONTHLY' | 'QUARTERLY' | 'ANNUAL';
+  dayOfMonth?: number;
   amountPerVoucher: number;
   recipientCount: number;
   beneficiaryGroup: string;
@@ -129,6 +138,11 @@ export interface RecurringVoucherSchedule {
   totalDisbursed: number;
   cyclesCompleted: number;
   description: string;
+  dsnMuiVerified?: boolean;
+  dsnMuiFatwaRef?: string;
+  dsnMuiVerifiedAt?: string;
+  dsnMuiSealHash?: string;
+  dsnMuiChecks?: DsnMuiCheckItem[];
 }
 
 export interface SecurityStatus {
@@ -178,6 +192,45 @@ export type NavigationTab =
   | 'mobile_wallet' 
   | 'ai_advisor'
   | 'masjid_pay'
+  | 'sdg_impact'
   | 'settings';
 
 export type NotificationItem = PushNotification;
+
+export interface InfaqTransactionRecord {
+  id: string;
+  txCode: string;
+  date: string;
+  timestamp: string;
+  mosqueId: string;
+  mosqueName: string;
+  allocationId: string;
+  allocationTitle: string;
+  donorName: string;
+  donorMaskedPhone: string;
+  paymentMethod: 'QRIS' | 'VOUCHER' | 'BANK_SYARIAH';
+  channelName: string;
+  baseAmount: number;
+  infaqAdminFee: number;
+  totalAmount: number;
+  status: 'SUCCESS' | 'SETTLED' | 'PROCESSING' | 'OFFLINE_PENDING';
+  auditId: string;
+  sha256Hash: string;
+  notes: string;
+}
+
+export type OfflineTxKind = 'VOUCHER_REDEEM' | 'SMART_MASJID_INFAQ';
+export type OfflineSyncStatus = 'PENDING' | 'SYNCING' | 'SYNCED' | 'FAILED';
+
+export interface OfflineQueuedTransaction {
+  queueId: string;
+  kind: OfflineTxKind;
+  transaction: Transaction;
+  updatedVoucher?: Voucher;
+  infaqRecord?: InfaqTransactionRecord;
+  queuedAt: string;
+  syncStatus: OfflineSyncStatus;
+  syncedAt?: string;
+  retryCount: number;
+  errorMessage?: string;
+}

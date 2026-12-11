@@ -15,7 +15,10 @@ import {
   Smartphone,
   Layout,
   MoreVertical,
-  HeartHandshake
+  HeartHandshake,
+  Wifi,
+  WifiOff,
+  Database
 } from 'lucide-react';
 import { Language, PushNotification, SecurityStatus } from '../types';
 import { translations } from '../utils/translations';
@@ -39,6 +42,9 @@ interface HeaderProps {
   onOpenWebsiteEditor?: () => void;
   onToggleSidebar?: () => void;
   isSidebarOpen?: boolean;
+  isOffline?: boolean;
+  pendingOfflineCount?: number;
+  onOpenOfflineQueue?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -59,6 +65,9 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenWebsiteEditor,
   onToggleSidebar,
   isSidebarOpen = false,
+  isOffline = false,
+  pendingOfflineCount = 0,
+  onOpenOfflineQueue,
 }) => {
   const t = translations[currentLang];
   const unreadCount = notifications.filter(n => !n.read).length;
@@ -192,6 +201,41 @@ export const Header: React.FC<HeaderProps> = ({
               <DownloadCloud className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
               <span>{t.actions.exportReport}</span>
             </button>
+
+            {/* Network / IndexedDB Offline Queue Indicator */}
+            {onOpenOfflineQueue && (
+              <button
+                id="header-offline-queue-btn"
+                onClick={() => {
+                  sounds.playClick();
+                  onOpenOfflineQueue();
+                }}
+                title="Status Koneksi & Antrean Penyimpanan Lokal IndexedDB"
+                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-all ${
+                  isOffline
+                    ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30 animate-pulse'
+                    : pendingOfflineCount > 0
+                      ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                      : 'bg-slate-100 hover:bg-slate-200 dark:bg-[#16161A] dark:hover:bg-[#202026] text-slate-700 dark:text-slate-300 border-slate-200 dark:border-white/[0.08]'
+                }`}
+              >
+                {isOffline ? (
+                  <WifiOff className="w-3.5 h-3.5 text-amber-500" />
+                ) : pendingOfflineCount > 0 ? (
+                  <Database className="w-3.5 h-3.5 text-emerald-500" />
+                ) : (
+                  <Wifi className="w-3.5 h-3.5 text-emerald-500" />
+                )}
+                <span className="hidden xl:inline">
+                  {isOffline ? 'Offline' : pendingOfflineCount > 0 ? 'Sync Ready' : 'Online'}
+                </span>
+                {pendingOfflineCount > 0 && (
+                  <span className="px-1.5 py-0.2 rounded-md bg-amber-500 text-white text-[10px] font-mono">
+                    {pendingOfflineCount}
+                  </span>
+                )}
+              </button>
+            )}
 
             {/* 2FA Security Pill Indicator */}
             <button

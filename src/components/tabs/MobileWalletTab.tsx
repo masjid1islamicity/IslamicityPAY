@@ -1,22 +1,19 @@
 import React, { useState } from 'react';
 import { 
-  Smartphone, 
   Wallet, 
   QrCode, 
-  CreditCard, 
-  ArrowUpRight, 
-  ArrowDownLeft, 
   History, 
-  ShieldCheck, 
   Sparkles, 
   Ticket,
   ChevronRight,
-  CheckCircle2,
-  HeartHandshake
+  HeartHandshake,
+  ScanLine,
+  Camera
 } from 'lucide-react';
 import { Voucher, Transaction, Language } from '../../types';
-import { translations } from '../../utils/translations';
 import { sounds } from '../../utils/soundEffects';
+import { QrVoucherScanner } from '../QrVoucherScanner';
+import { InteractiveTiltVoucherCard } from '../InteractiveTiltVoucherCard';
 
 interface MobileWalletTabProps {
   currentLang: Language;
@@ -25,18 +22,25 @@ interface MobileWalletTabProps {
   onOpenRedeemModal: (voucher?: Voucher) => void;
   onViewDetails: (voucher: Voucher) => void;
   onOpenSmartMasjidPay?: () => void;
+  onShowToast?: (message: string) => void;
 }
 
 export const MobileWalletTab: React.FC<MobileWalletTabProps> = ({
-  currentLang,
+  currentLang: _currentLang,
   vouchers,
   transactions,
   onOpenRedeemModal,
   onViewDetails,
   onOpenSmartMasjidPay,
+  onShowToast,
 }) => {
-  const t = translations[currentLang];
   const [activeWalletTab, setActiveWalletTab] = useState<'vouchers' | 'history'>('vouchers');
+  const [startScanSignal, setStartScanSignal] = useState<number>(0);
+
+  const handleTriggerCameraScanner = () => {
+    sounds.playClick();
+    setStartScanSignal((prev) => prev + 1);
+  };
 
   const activeVouchers = vouchers.filter(v => v.status === 'ACTIVE');
   const totalUserBalance = activeVouchers.reduce((acc, v) => acc + v.remainingBalance, 0);
@@ -51,77 +55,98 @@ export const MobileWalletTab: React.FC<MobileWalletTabProps> = ({
             Simulator Aplikasi Pengguna (IslamiCityPay Mobile Wallet)
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Tampilan interaktif bagi penerima manfaat (Mustahiq) dan nasabah syariah untuk menukarkan voucher secara digital.
+            Tampilan interaktif bagi penerima manfaat (Mustahiq) &amp; kasir untuk memindai QR, mendekripsi, dan menukarkan voucher secara digital.
           </p>
         </div>
+
+        <button
+          type="button"
+          onClick={handleTriggerCameraScanner}
+          className="min-h-[40px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-2 transition-colors whitespace-nowrap shrink-0"
+        >
+          <Camera className="w-4 h-4" />
+          <span>Pindai QR Kamera</span>
+        </button>
       </div>
 
-      {/* Centered Mobile Mockup Container */}
-      <div className="flex justify-center items-center py-4">
-        <div className="w-full max-w-sm rounded-[36px] bg-[#0A0A0B] p-3 shadow-2xl border-4 border-[#1F1F24] relative">
+      {/* Responsive Split Layout: Mobile Simulator + Live Device-Camera QR Verification Console */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Left Column: Mobile Wallet Phone Simulator */}
+        <div className="lg:col-span-5 flex justify-center">
+          <div className="w-full max-w-sm rounded-[36px] bg-[#0A0A0B] p-3 shadow-2xl border-4 border-[#1F1F24] relative">
           
-          {/* Top Speaker & Camera Notch */}
-          <div className="w-32 h-4 bg-[#141418] rounded-full mx-auto mb-2 flex items-center justify-center">
-            <div className="w-2.5 h-2.5 rounded-full bg-[#202026] mr-2" />
-            <div className="w-10 h-1 bg-[#202026] rounded-full" />
-          </div>
-
-          {/* Phone Screen Canvas */}
-          <div className="bg-slate-50 dark:bg-[#0D0D10] rounded-[28px] overflow-hidden border border-slate-200 dark:border-white/[0.08] text-xs flex flex-col h-[620px]">
-            
-            {/* Mobile App Header */}
-            <div className="p-4 bg-gradient-to-br from-emerald-950 via-[#121215] to-teal-950 text-white rounded-b-2xl shadow-md border-b border-emerald-500/20 space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <div className="w-7 h-7 rounded-full bg-emerald-500/20 border border-emerald-500/30 flex items-center justify-center font-bold text-xs text-emerald-400">
-                    AF
-                  </div>
-                  <div>
-                    <div className="text-[11px] text-slate-300">Assalamu'alaikum,</div>
-                    <div className="font-bold text-xs text-white">Ahmad Fauzi (Mustahiq)</div>
-                  </div>
-                </div>
-                <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-bold border border-emerald-500/30">
-                  Terverifikasi 2FA
-                </span>
-              </div>
-
-              {/* Total Balance Card */}
-              <div className="p-3 bg-white/5 backdrop-blur-md rounded-xl border border-white/10 space-y-1">
-                <span className="text-[10px] text-slate-300 font-medium">Total Nilai Voucher Aktif:</span>
-                <div className="text-xl font-extrabold font-mono tracking-tight text-white">
-                  Rp {totalUserBalance.toLocaleString('id-ID')}
-                </div>
-                <div className="text-[10px] text-emerald-400 flex items-center gap-1">
-                  <Sparkles className="w-3 h-3 text-amber-300" />
-                  <span>{activeVouchers.length} Voucher Siap Dibelanjakan Halal</span>
-                </div>
-              </div>
-
-              {/* Quick Mobile Actions */}
-              <div className="grid grid-cols-2 gap-2 pt-1">
-                <button
-                  onClick={() => {
-                    sounds.playClick();
-                    onOpenRedeemModal();
-                  }}
-                  className="py-2 px-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] shadow-xs flex items-center justify-center gap-1 transition-all hover:scale-[1.02]"
-                >
-                  <QrCode className="w-3.5 h-3.5" />
-                  <span>Bayar QRIS</span>
-                </button>
-                <button
-                  onClick={() => {
-                    sounds.playClick();
-                    if (activeVouchers.length > 0) onViewDetails(activeVouchers[0]);
-                  }}
-                  className="py-2 px-2 rounded-xl bg-white/10 hover:bg-white/15 text-white font-bold text-[11px] border border-white/10 flex items-center justify-center gap-1 transition-all hover:scale-[1.02]"
-                >
-                  <Ticket className="w-3.5 h-3.5" />
-                  <span>Tampilkan Barcode</span>
-                </button>
-              </div>
+            {/* Top Speaker & Camera Notch */}
+            <div className="w-32 h-4 bg-[#141418] rounded-full mx-auto mb-2 flex items-center justify-center">
+              <div className="w-2.5 h-2.5 rounded-full bg-[#202026] mr-2" />
+              <div className="w-10 h-1 bg-[#202026] rounded-full" />
             </div>
+
+            {/* Phone Screen Canvas */}
+            <div className="bg-slate-50 dark:bg-[#0D0D10] rounded-[28px] overflow-hidden border border-slate-200 dark:border-white/[0.08] text-xs flex flex-col h-[620px]">
+            
+              {/* Mobile App Header */}
+              <div className="p-4 bg-gradient-to-br from-emerald-950 via-[#121215] to-teal-950 text-white rounded-b-2xl shadow-md border-b border-emerald-500/20 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <div className="w-7 h-7 rounded-full bg-emerald-500/20 border border-emerald-500/30 flex items-center justify-center font-bold text-xs text-emerald-400">
+                      AF
+                    </div>
+                    <div>
+                      <div className="text-[11px] text-slate-300">Assalamu'alaikum,</div>
+                      <div className="font-bold text-xs text-white">Ahmad Fauzi (Mustahiq)</div>
+                    </div>
+                  </div>
+                  <span className="text-emerald-300 text-[10px] font-semibold">
+                    Terverifikasi 2FA
+                  </span>
+                </div>
+
+                {/* Total Balance Card */}
+                <div className="p-3 bg-white/5 backdrop-blur-md rounded-xl border border-white/10 space-y-1">
+                  <span className="text-[10px] text-slate-300 font-medium">Total Nilai Voucher Aktif:</span>
+                  <div className="text-xl font-extrabold font-mono tabular-nums tracking-tight text-white">
+                    Rp {totalUserBalance.toLocaleString('id-ID')}
+                  </div>
+                  <div className="text-[10px] text-emerald-400 flex items-center gap-1">
+                    <Sparkles className="w-3 h-3 text-amber-300" />
+                    <span>{activeVouchers.length} Voucher Siap Dibelanjakan Halal</span>
+                  </div>
+                </div>
+
+                {/* Quick Mobile Actions */}
+                <div className="grid grid-cols-3 gap-1.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={handleTriggerCameraScanner}
+                    className="py-2 px-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[10px] shadow-xs flex items-center justify-center gap-1 transition-colors whitespace-nowrap"
+                  >
+                    <ScanLine className="w-3.5 h-3.5 shrink-0" />
+                    <span>Scan QR</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sounds.playClick();
+                      onOpenRedeemModal();
+                    }}
+                    className="py-2 px-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-white font-bold text-[10px] border border-white/10 flex items-center justify-center gap-1 transition-colors whitespace-nowrap"
+                  >
+                    <QrCode className="w-3.5 h-3.5 shrink-0" />
+                    <span>Bayar</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sounds.playClick();
+                      if (activeVouchers.length > 0) onViewDetails(activeVouchers[0]);
+                    }}
+                    className="py-2 px-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-white font-bold text-[10px] border border-white/10 flex items-center justify-center gap-1 transition-colors whitespace-nowrap"
+                  >
+                    <Ticket className="w-3.5 h-3.5 shrink-0" />
+                    <span>Barcode</span>
+                  </button>
+                </div>
+              </div>
 
             {/* Sub-Tab Navigation inside Mobile App */}
             <div className="flex border-b border-slate-200 dark:border-white/[0.08] text-xs font-bold bg-white dark:bg-[#0D0D10]">
@@ -181,46 +206,16 @@ export const MobileWalletTab: React.FC<MobileWalletTabProps> = ({
                     <p className="text-xs">Belum ada voucher aktif yang dialokasikan.</p>
                   </div>
                 ) : (
-                  activeVouchers.map((v) => (
-                    <div
-                      key={v.id}
-                      onClick={() => onViewDetails(v)}
-                      className="p-3 rounded-xl bg-white dark:bg-[#121215] border border-slate-200 dark:border-white/[0.08] shadow-xs hover:border-emerald-500/50 cursor-pointer space-y-2 transition-all"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-xs text-slate-900 dark:text-white truncate max-w-[170px]">
-                          {v.title}
-                        </span>
-                        <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-bold border border-emerald-500/20">
-                          {v.shariaContract}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <span className="text-[10px] text-slate-400 block font-mono">{v.code}</span>
-                          <span className="font-extrabold text-sm text-emerald-600 dark:text-emerald-400 font-mono">
-                            Rp {v.remainingBalance.toLocaleString('id-ID')}
-                          </span>
-                        </div>
-
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onOpenRedeemModal(v);
-                          }}
-                          className="px-3 py-1 bg-emerald-600 text-white rounded-lg text-[11px] font-bold hover:bg-emerald-500 shadow-xs"
-                        >
-                          Tukar
-                        </button>
-                      </div>
-
-                      <div className="text-[9px] text-slate-400 flex items-center justify-between pt-1.5 border-t border-slate-100 dark:border-white/[0.06]">
-                        <span>Kedaluwarsa: {v.expiryDate}</span>
-                        <span className="text-emerald-500 font-medium">E2EE Protected</span>
-                      </div>
-                    </div>
-                  ))
+                  <div className="space-y-2.5 py-0.5">
+                    {activeVouchers.map((v) => (
+                      <InteractiveTiltVoucherCard
+                        key={v.id}
+                        voucher={v}
+                        onViewDetails={onViewDetails}
+                        onRedeem={(voucher) => onOpenRedeemModal(voucher)}
+                      />
+                    ))}
+                  </div>
                 )
               ) : (
                 /* History List */
@@ -250,25 +245,70 @@ export const MobileWalletTab: React.FC<MobileWalletTabProps> = ({
             </div>
 
             {/* Mobile Bottom Navigation Bar */}
-            <div className="p-2.5 bg-white dark:bg-[#0D0D10] border-t border-slate-200 dark:border-white/[0.08] flex justify-around text-slate-400 text-[10px]">
-              <div className="flex flex-col items-center text-emerald-500 font-bold">
+            <div className="p-2 bg-white dark:bg-[#0D0D10] border-t border-slate-200 dark:border-white/[0.08] grid grid-cols-4 text-slate-400 text-[10px]">
+              <button
+                type="button"
+                onClick={() => {
+                  sounds.playClick();
+                  setActiveWalletTab('vouchers');
+                }}
+                className={`flex flex-col items-center py-1 ${
+                  activeWalletTab === 'vouchers' ? 'text-emerald-500 font-bold' : ''
+                }`}
+              >
                 <Wallet className="w-4 h-4" />
                 <span>Dompet</span>
-              </div>
-              <div className="flex flex-col items-center">
+              </button>
+              <button
+                type="button"
+                onClick={handleTriggerCameraScanner}
+                className="flex flex-col items-center py-1 hover:text-emerald-500 transition-colors"
+              >
+                <ScanLine className="w-4 h-4" />
+                <span>Scan QR</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  sounds.playClick();
+                  setActiveWalletTab('vouchers');
+                }}
+                className="flex flex-col items-center py-1 hover:text-emerald-500 transition-colors"
+              >
                 <Ticket className="w-4 h-4" />
                 <span>Voucher</span>
-              </div>
-              <div className="flex flex-col items-center">
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  sounds.playClick();
+                  setActiveWalletTab('history');
+                }}
+                className={`flex flex-col items-center py-1 ${
+                  activeWalletTab === 'history' ? 'text-emerald-500 font-bold' : ''
+                }`}
+              >
                 <History className="w-4 h-4" />
                 <span>Riwayat</span>
-              </div>
+              </button>
             </div>
 
           </div>
 
           {/* Bottom Home Indicator */}
           <div className="w-24 h-1 bg-[#2A2A32] rounded-full mx-auto mt-2" />
+        </div>
+        </div>
+
+        {/* Right Column: Real Device-Camera QR Code Scanner & Voucher Decryptor */}
+        <div className="lg:col-span-7">
+          <QrVoucherScanner
+            vouchers={vouchers}
+            onRedeemVoucher={(voucher) => onOpenRedeemModal(voucher)}
+            onViewDetails={onViewDetails}
+            onShowToast={onShowToast}
+            startScanSignal={startScanSignal}
+          />
         </div>
       </div>
 

@@ -1,8 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { 
   ResponsiveContainer, 
-  AreaChart, 
-  Area, 
   XAxis, 
   YAxis, 
   Tooltip, 
@@ -22,20 +20,22 @@ import {
   ScanLine, 
   DownloadCloud, 
   Lock,
-  Activity,
   Layers,
   Clock,
   Scale,
   FileText,
   Users,
-  HeartHandshake
+  HeartHandshake,
+  FileSpreadsheet
 } from 'lucide-react';
 import { Voucher, Transaction, Language, SecurityStatus } from '../../types';
 import { translations } from '../../utils/translations';
 import { sounds } from '../../utils/soundEffects';
+import { exportLedgerTransactionsToCsv } from '../../utils/exportUtils';
 import { WebsiteTelemetryCard } from '../WebsiteTelemetryCard';
 import { ShariaContractDonutChart } from '../charts/ShariaContractDonutChart';
 import { SmartZakatDistribution } from '../SmartZakatDistribution';
+import { VoucherRedemptionAndInfaqAnalytics } from '../charts/VoucherRedemptionAndInfaqAnalytics';
 
 interface DashboardTabProps {
   currentLang: Language;
@@ -61,26 +61,11 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
   onOpenSmartMasjidPay,
 }) => {
   const t = translations[currentLang];
-  const [pulseKey, setPulseKey] = useState(0);
 
   // Financial Metrics Calculation
   const totalCirculation = vouchers.reduce((acc, v) => acc + v.remainingBalance, 0);
   const activeCount = vouchers.filter(v => v.status === 'ACTIVE').length;
-  const totalTransactionsVolume = transactions.reduce((acc, tx) => acc + tx.amount, 0);
   const totalUjrahRevenue = transactions.reduce((acc, tx) => acc + tx.feeUjrah, 0);
-  const ziswafTotal = vouchers
-    .filter(v => v.category === 'ziswaf' || v.category === 'islamic_education' || v.category === 'masjid_community')
-    .reduce((acc, v) => acc + v.faceValue, 0);
-
-  // Real-time chart data: Hourly flow simulation
-  const hourlyData = [
-    { hour: '08:00', volume: 4500000, count: 6 },
-    { hour: '10:00', volume: 12000000, count: 14 },
-    { hour: '12:00', volume: 28500000, count: 32 },
-    { hour: '14:00', volume: 19800000, count: 21 },
-    { hour: '16:00', volume: 34200000, count: 38 },
-    { hour: 'Sekarang', volume: totalTransactionsVolume > 0 ? Math.round(totalTransactionsVolume * 0.3) : 15000000, count: 18 },
-  ];
 
   // Bank Gateway Volume Chart Data
   const bankData = [
@@ -280,50 +265,98 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
         onViewVoucherDetails={onViewVoucherDetails}
       />
 
-      {/* Visual Analytics Charts Section: Real-Time Flow & Bank Liquidity */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        
-        {/* Real-Time Transaction Volume Area Chart (7 cols) */}
-        <div className="lg:col-span-7 p-5 rounded-2xl bg-white dark:bg-[#121215] border border-slate-200 dark:border-white/[0.08] space-y-4 shadow-sm">
-          <div className="flex items-center justify-between">
-            <div>
-              <h3 className="font-bold text-sm text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                <Activity className="w-4 h-4 text-emerald-500" />
-                Arus Transaksi & Penebusan Voucher Real-Time
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Volume per jam terhubung ke gateway BI-FAST & SNAP-BI
-              </p>
-            </div>
-            <span className="flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shadow-[0_0_8px_rgba(16,185,129,0.7)]" />
-              Live Feed
-            </span>
-          </div>
+      {/* Real-Time Voucher Redemption Trends & Monthly Infaq Distribution Analytics */}
+      <VoucherRedemptionAndInfaqAnalytics
+        currentLang={currentLang}
+        vouchers={vouchers}
+        transactions={transactions}
+        onOpenRedeemModal={onOpenRedeemModal}
+        onOpenSmartMasjidPay={onOpenSmartMasjidPay}
+      />
 
-          <div className="h-64 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={hourlyData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="colorVolume" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#10b981" stopOpacity={0.4} />
-                    <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <XAxis dataKey="hour" stroke="#64748b" fontSize={11} />
-                <YAxis stroke="#64748b" fontSize={11} tickFormatter={(v) => `Rp ${(v / 1000000).toFixed(0)}Jt`} />
-                <Tooltip 
-                  formatter={(value: number) => [`Rp ${value.toLocaleString('id-ID')}`, 'Volume']}
-                  contentStyle={{ backgroundColor: '#16161A', borderColor: 'rgba(255,255,255,0.1)', borderRadius: '12px', color: '#fff', fontSize: '11px' }}
-                />
-                <Area type="monotone" dataKey="volume" stroke="#10b981" strokeWidth={2.5} fillOpacity={1} fill="url(#colorVolume)" />
-              </AreaChart>
-            </ResponsiveContainer>
+      {/* Live Transactions Stream */}
+      <div className="p-5 rounded-2xl bg-white dark:bg-[#121215] border border-slate-200 dark:border-white/[0.08] space-y-4 shadow-sm">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Clock className="w-4 h-4 text-emerald-500" />
+            <h3 className="font-bold text-sm text-slate-900 dark:text-slate-100">
+              Live Transaction Stream (Jejak Penebusan Terkini)
+            </h3>
+          </div>
+          <div className="flex items-center gap-3 shrink-0">
+            <button
+              id="dashboard-export-ledger-csv-btn"
+              type="button"
+              onClick={() => {
+                sounds.playSuccess();
+                exportLedgerTransactionsToCsv(transactions);
+              }}
+              className="px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-500/10 hover:bg-emerald-100 dark:hover:bg-emerald-500/20 border border-emerald-200 dark:border-emerald-500/25 text-xs font-semibold text-emerald-700 dark:text-emerald-300 transition-colors flex items-center gap-1.5 whitespace-nowrap"
+              title="Unduh langsung ledger transaksi sebagai berkas CSV"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" />
+              <span>Ekspor CSV</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                sounds.playClick();
+                onOpenExportModal();
+              }}
+              className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1 whitespace-nowrap"
+            >
+              <DownloadCloud className="w-3.5 h-3.5" />
+              <span>Ekspor PDF/Excel</span>
+            </button>
           </div>
         </div>
 
-        {/* Bank Liquidity Settlement Breakdown Bar Chart (5 cols) */}
-        <div className="lg:col-span-5 p-5 rounded-2xl bg-white dark:bg-[#121215] border border-slate-200 dark:border-white/[0.08] space-y-4 shadow-sm flex flex-col justify-between">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-slate-50 dark:bg-[#16161A] text-slate-500 dark:text-slate-400 font-semibold border-b border-slate-200 dark:border-white/[0.06]">
+              <tr>
+                <th className="py-2.5 px-3">Waktu</th>
+                <th className="py-2.5 px-3">Kode Voucher</th>
+                <th className="py-2.5 px-3">Bank / Kanal</th>
+                <th className="py-2.5 px-3">Nominal</th>
+                <th className="py-2.5 px-3">Status</th>
+                <th className="py-2.5 px-3">E2EE Hash</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
+              {transactions.slice(0, 5).map((tx) => (
+                <tr key={tx.id} className="hover:bg-slate-50/80 dark:hover:bg-white/[0.03] transition-colors">
+                  <td className="py-2.5 px-3 font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                    {tx.timestamp.substring(11, 19)}
+                  </td>
+                  <td className="py-2.5 px-3 font-bold font-mono text-emerald-600 dark:text-emerald-400">
+                    {tx.voucherCode}
+                  </td>
+                  <td className="py-2.5 px-3 font-medium text-slate-700 dark:text-slate-300">
+                    {tx.bankChannel}
+                  </td>
+                  <td className="py-2.5 px-3 font-mono tabular-nums font-bold text-slate-900 dark:text-white">
+                    Rp {tx.amount.toLocaleString('id-ID')}
+                  </td>
+                  <td className="py-2.5 px-3">
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">
+                      {tx.status}
+                    </span>
+                  </td>
+                  <td className="py-2.5 px-3 font-mono text-slate-400 text-[10px]">
+                    {tx.endToEndHash.substring(0, 8)}...
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Bank Clearing Volume & 8 Asnaf Compliance Summary */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Bank Liquidity Settlement Breakdown Bar Chart */}
+        <div className="p-5 rounded-2xl bg-white dark:bg-[#121215] border border-slate-200 dark:border-white/[0.08] space-y-4 shadow-sm flex flex-col justify-between">
           <div>
             <h3 className="font-bold text-sm text-slate-900 dark:text-slate-100 flex items-center gap-2">
               <Building2 className="w-4 h-4 text-emerald-500" />
@@ -339,8 +372,11 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
               <BarChart data={bankData} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
                 <XAxis dataKey="name" stroke="#64748b" fontSize={10} />
                 <YAxis stroke="#64748b" fontSize={10} />
-                <Tooltip 
-                  formatter={(value: number) => [`Rp ${value} Miliar`, 'Volume']}
+                <Tooltip
+                  formatter={(value: number | string | Array<number | string> | undefined) => [
+                    `Rp ${value ?? 0} Miliar`,
+                    'Volume',
+                  ]}
                   contentStyle={{ backgroundColor: '#16161A', borderColor: 'rgba(255,255,255,0.1)', borderRadius: '12px', color: '#fff', fontSize: '11px' }}
                 />
                 <Bar dataKey="amount" fill="#10b981" radius={[6, 6, 0, 0]} />
@@ -351,74 +387,6 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
           <div className="p-2.5 rounded-xl bg-emerald-500/10 text-[11px] text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 flex items-center justify-between">
             <span>SLA Penyelesaian BI-FAST:</span>
             <span className="font-mono font-bold">&lt; 15 detik</span>
-          </div>
-        </div>
-
-      </div>
-
-      {/* Live Transactions Stream & Bank Liquidity Routing */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        
-        {/* Live Transaction Stream Feed (2 cols) */}
-        <div className="lg:col-span-2 p-5 rounded-2xl bg-white dark:bg-[#121215] border border-slate-200 dark:border-white/[0.08] space-y-4 shadow-sm">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Clock className="w-4 h-4 text-emerald-500" />
-              <h3 className="font-bold text-sm text-slate-900 dark:text-slate-100">
-                Live Transaction Stream (Jejak Penebusan Terkini)
-              </h3>
-            </div>
-            <button
-              onClick={() => {
-                sounds.playClick();
-                onOpenExportModal();
-              }}
-              className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1"
-            >
-              <DownloadCloud className="w-3.5 h-3.5" />
-              <span>Ekspor PDF/Excel</span>
-            </button>
-          </div>
-
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 dark:bg-[#16161A] text-slate-500 dark:text-slate-400 font-semibold border-b border-slate-200 dark:border-white/[0.06]">
-                <tr>
-                  <th className="py-2.5 px-3">Waktu</th>
-                  <th className="py-2.5 px-3">Kode Voucher</th>
-                  <th className="py-2.5 px-3">Bank / Kanal</th>
-                  <th className="py-2.5 px-3">Nominal</th>
-                  <th className="py-2.5 px-3">Status</th>
-                  <th className="py-2.5 px-3">E2EE Hash</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
-                {transactions.slice(0, 5).map((tx) => (
-                  <tr key={tx.id} className="hover:bg-slate-50/80 dark:hover:bg-white/[0.03] transition-colors">
-                    <td className="py-2.5 px-3 font-mono text-slate-500 dark:text-slate-400">
-                      {tx.timestamp.substring(11, 19)}
-                    </td>
-                    <td className="py-2.5 px-3 font-bold font-mono text-emerald-600 dark:text-emerald-400">
-                      {tx.voucherCode}
-                    </td>
-                    <td className="py-2.5 px-3 font-medium text-slate-700 dark:text-slate-300">
-                      {tx.bankChannel}
-                    </td>
-                    <td className="py-2.5 px-3 font-mono font-bold text-slate-900 dark:text-white">
-                      Rp {tx.amount.toLocaleString('id-ID')}
-                    </td>
-                    <td className="py-2.5 px-3">
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">
-                        {tx.status}
-                      </span>
-                    </td>
-                    <td className="py-2.5 px-3 font-mono text-slate-400 text-[10px]">
-                      {tx.endToEndHash.substring(0, 8)}...
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
           </div>
         </div>
 

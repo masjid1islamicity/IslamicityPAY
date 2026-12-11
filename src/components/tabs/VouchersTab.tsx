@@ -18,7 +18,8 @@ import {
   SmartphoneNfc,
   Radio,
   CalendarClock,
-  Repeat
+  Repeat,
+  FileSpreadsheet
 } from 'lucide-react';
 import { 
   Voucher, 
@@ -34,6 +35,8 @@ import { RecurringVouchersView } from '../RecurringVouchersView';
 import { ScheduleRecurringVoucherModal } from '../modals/ScheduleRecurringVoucherModal';
 import { initialRecurringSchedules } from '../../utils/mockData';
 import { sounds } from '../../utils/soundEffects';
+import { exportVouchersLedgerToCsv } from '../../utils/exportUtils';
+import { inferProgramType, verifyAndSealScheduleDsnMui } from '../../utils/dsnMuiVerifier';
 
 interface VouchersTabProps {
   currentLang: Language;
@@ -47,6 +50,7 @@ interface VouchersTabProps {
   onSaveSchedule?: (schedule: RecurringVoucherSchedule, issueNow: boolean) => void;
   onToggleScheduleStatus?: (id: string) => void;
   onExecuteScheduleNow?: (schedule: RecurringVoucherSchedule) => void;
+  onVerifyScheduleDsnMui?: (schedule: RecurringVoucherSchedule) => Promise<RecurringVoucherSchedule>;
   onDeleteSchedule?: (id: string) => void;
 }
 
@@ -62,6 +66,7 @@ export const VouchersTab: React.FC<VouchersTabProps> = ({
   onSaveSchedule,
   onToggleScheduleStatus,
   onExecuteScheduleNow,
+  onVerifyScheduleDsnMui,
   onDeleteSchedule,
 }) => {
   const t = translations[currentLang];
@@ -158,6 +163,47 @@ export const VouchersTab: React.FC<VouchersTabProps> = ({
     }
   };
 
+  const handleInternalVerifySchedule = async (
+    schedule: RecurringVoucherSchedule
+  ): Promise<RecurringVoucherSchedule> => {
+    if (onVerifyScheduleDsnMui) {
+      return onVerifyScheduleDsnMui(schedule);
+    }
+
+    const programType = inferProgramType(schedule);
+    const verification = await verifyAndSealScheduleDsnMui({
+      programTitle: schedule.programTitle,
+      programType,
+      category: schedule.category,
+      shariaContract: schedule.shariaContract,
+      asnafCategory: schedule.asnafCategory,
+      amountPerVoucher: schedule.amountPerVoucher,
+      recipientCount: schedule.recipientCount,
+      fundingSourceBank: schedule.fundingSourceBank,
+      frequency: schedule.frequency,
+    });
+
+    const updated: RecurringVoucherSchedule = {
+      ...schedule,
+      programType,
+      dsnMuiVerified: verification.isCompliant,
+      dsnMuiFatwaRef: verification.fatwaRef,
+      dsnMuiVerifiedAt: verification.verifiedAt,
+      dsnMuiSealHash: verification.sealHash,
+      dsnMuiChecks: verification.checks,
+    };
+
+    setInternalSchedules((prev) => prev.map((s) => (s.id === schedule.id ? updated : s)));
+    if (onShowToast) {
+      onShowToast(
+        verification.isCompliant
+          ? `Akad "${schedule.programTitle}" terverifikasi DSN-MUI.`
+          : `Akad "${schedule.programTitle}" memerlukan penyesuaian akad DSN-MUI.`
+      );
+    }
+    return updated;
+  };
+
   const handleInternalDeleteSchedule = (id: string) => {
     if (onDeleteSchedule) {
       onDeleteSchedule(id);
@@ -201,13 +247,29 @@ export const VouchersTab: React.FC<VouchersTabProps> = ({
             id="vouchers-schedule-recurring-btn"
             onClick={() => {
               sounds.playClick();
+              setActiveSubTab('recurring');
               setIsScheduleModalOpen(true);
             }}
-            className="px-3.5 py-2 text-xs font-bold bg-teal-50 dark:bg-teal-950/40 hover:bg-teal-100 dark:hover:bg-teal-900/50 text-teal-800 dark:text-teal-300 border border-teal-300 dark:border-teal-500/30 rounded-xl transition-all flex items-center gap-1.5 shadow-xs hover:scale-[1.02]"
-            title="Jadwalkan Penerbitan Voucher Berkala"
+            className="px-3.5 py-2 text-xs font-bold bg-teal-50 dark:bg-teal-950/40 hover:bg-teal-100 dark:hover:bg-teal-900/50 text-teal-800 dark:text-teal-300 border border-teal-300 dark:border-teal-500/30 rounded-xl transition-all flex items-center gap-1.5 shadow-xs whitespace-nowrap shrink-0"
+            title="Jadwalkan Penerbitan Voucher Zakat & Infaq Bulanan"
           >
             <CalendarClock className="w-4 h-4 text-teal-600 dark:text-teal-400" />
-            <span>Jadwal Berulang</span>
+            <span>Jadwal Zakat/Infaq Bulanan</span>
+          </button>
+
+          <button
+            id="vouchers-export-ledger-csv-btn"
+            type="button"
+            onClick={() => {
+              sounds.playSuccess();
+              exportVouchersLedgerToCsv(filteredVouchers);
+              onShowToast?.(`${filteredVouchers.length} data voucher ledger berhasil diekspor ke format CSV.`);
+            }}
+            className="px-3.5 py-2 text-xs font-semibold bg-emerald-50 dark:bg-emerald-500/10 hover:bg-emerald-100 dark:hover:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-500/30 rounded-xl transition-colors flex items-center gap-1.5 whitespace-nowrap"
+            title="Ekspor langsung daftar voucher terfilter ke berkas CSV"
+          >
+            <FileSpreadsheet className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+            <span>Ekspor CSV</span>
           </button>
 
           <button
@@ -263,15 +325,15 @@ export const VouchersTab: React.FC<VouchersTabProps> = ({
             sounds.playClick();
             setActiveSubTab('recurring');
           }}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${
+          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap shrink-0 ${
             activeSubTab === 'recurring'
               ? 'bg-white dark:bg-[#202026] text-emerald-600 dark:text-emerald-400 shadow-sm'
               : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
           }`}
         >
           <CalendarClock className="w-4 h-4" />
-          <span>Jadwal Penyaluran Berulang (Recurring)</span>
-          <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-teal-500/10 text-teal-600 dark:text-teal-400 font-bold">
+          <span>Penjadwalan Otomatis Zakat &amp; Infaq</span>
+          <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono tabular-nums bg-teal-500/10 text-teal-600 dark:text-teal-400 font-bold">
             {activeSchedules.length}
           </span>
         </button>
@@ -284,6 +346,7 @@ export const VouchersTab: React.FC<VouchersTabProps> = ({
           onOpenScheduleModal={() => setIsScheduleModalOpen(true)}
           onToggleScheduleStatus={handleInternalToggleStatus}
           onExecuteScheduleNow={handleInternalExecuteNow}
+          onVerifyScheduleDsnMui={handleInternalVerifySchedule}
           onDeleteSchedule={handleInternalDeleteSchedule}
         />
       ) : (
