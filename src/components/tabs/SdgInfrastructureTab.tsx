@@ -17,11 +17,11 @@ import {
   Presentation,
   Layers,
   Lock,
-  Printer,
 } from 'lucide-react';
 import { Language, NavigationTab, Transaction, Voucher } from '../../types';
 import { sounds } from '../../utils/soundEffects';
 import { SdgImpactCalculator } from '../SdgImpactCalculator';
+import { InvestorPitchDeckPanel } from '../InvestorPitchDeckPanel';
 
 interface SdgInfrastructureTabProps {
   currentLang: Language;
@@ -33,7 +33,7 @@ interface SdgInfrastructureTabProps {
 
 type BrochureArtifactKey = 'vh_500k' | 'pegadaian_amanah' | 'halalcity_ibo' | 'property_dirham';
 type WorkspaceTrack = 'architecture' | 'proposal';
-type PartnerAudience = 'investor_esg' | 'pegadaian_bank' | 'ziswaf_regulator';
+type VisualReferenceMode = 'sdg_infographic' | 'heritage_brochure';
 
 interface BrochureArtifact {
   id: BrochureArtifactKey;
@@ -164,12 +164,12 @@ export const SdgInfrastructureTab: React.FC<SdgInfrastructureTabProps> = ({
   const [selectedArtifactId, setSelectedArtifactId] =
     useState<BrochureArtifactKey>('vh_500k');
   const [workspaceTrack, setWorkspaceTrack] =
-    useState<WorkspaceTrack>('architecture');
-  const [partnerAudience, setPartnerAudience] =
-    useState<PartnerAudience>('investor_esg');
+    useState<WorkspaceTrack>('proposal');
+  const [visualReferenceMode, setVisualReferenceMode] =
+    useState<VisualReferenceMode>('sdg_infographic');
   const [isBrochureZoomed, setIsBrochureZoomed] = useState(false);
   const [brochureLoadError, setBrochureLoadError] = useState(false);
-  const [copiedDoc, setCopiedDoc] = useState<'arch' | 'proposal' | null>(null);
+  const [copiedDoc, setCopiedDoc] = useState<'arch' | null>(null);
 
   const selectedArtifact = useMemo(
     () =>
@@ -235,57 +235,12 @@ export const SdgInfrastructureTab: React.FC<SdgInfrastructureTabProps> = ({
     )}), ${liveMetrics.estimatedPaperSavedSheets} lembar dokumen kertas terhemat.`;
   }, [liveMetrics, vouchers.length]);
 
-  const proposalDraftText = useMemo(() => {
-    const audienceHeader: Record<PartnerAudience, string> = {
-      investor_esg:
-        'PROPOSAL KEMITRAAN STRATEGIS & INVESTASI IMPACT FINTECH (SDGs & ESG ALIGNED)',
-      pegadaian_bank:
-        'PROPOSAL INTEGRASI DIGITAL VOUCHER & PEMBIAYAAN SYARIAH (BANKING / PEGADAIAN SYARIAH)',
-      ziswaf_regulator:
-        'DOKUMEN PENYELARASAN PENYALURAN ZISWAF DIGITAL TERPROGRAM & TATA KELOLA REGTECH',
-    };
-
-    const audienceFocus: Record<PartnerAudience, string> = {
-      investor_esg:
-        'Menghubungkan pertumbuhan ekonomi riil jaringan IBO HalalCity Franchise dan transaksi ibadah Haji/Umrah dengan standar terukur ESG & SDGs (SDG 1, 8, 9, 10, 12, 16, 17).',
-      pegadaian_bank:
-        'Mendigitalkan alur pembiayaan Voucher Haji (VH 50-200 Juta) dan pembiayaan mikro (5-450 Juta) dari proses berkas fisik 3 hari menjadi verifikasi e-KYC & pencairan voucher real-time.',
-      ziswaf_regulator:
-        'Memastikan 100% dana ZISWAF dan donasi Infaq admin fee tersalurkan melalui programmable voucher yang hanya dapat dibelanjakan pada merchant halal & rekening masjid terverifikasi.',
-    };
-
-    return `${audienceHeader[partnerAudience]}
-Platform: IslamiCityPay Digital Voucher Infrastructure
-
-1. Latar Belakang Transformasi
-Menjawab keterbatasan sistem voucher brosur konvensional (Voucher Perdana VH. 500.000, IBO HalalCity Franchise, Subsidi Voucher Properti, dan skema Pegadaian Syariah Amanah), IslamiCityPay membangun infrastruktur voucher digital end-to-end berbasis kepatuhan Syariah DSN-MUI dan kerangka kerja Sustainable Development Goals (SDGs).
-
-2. Fokus Nilai Tambah Mitra
-${audienceFocus[partnerAudience]}
-
-3. Traksi & Metrik Dampak Live Platform
-- Total Likuiditas Voucher Digital: ${formatIdr(liveMetrics.totalVoucherLiquidity)} (${vouchers.length} voucher aktif/terkelola)
-- Volume Transaksi Terselesaikan: ${formatIdr(liveMetrics.totalTxVolume)} (${transactions.length} transaksi tercatat)
-- Kontribusi Ujrah & Infaq Kas Masjid: ${formatIdr(liveMetrics.totalUjrahAndInfaq)}
-- Efisiensi Zero-Paper (SDG 12): ±${liveMetrics.estimatedPaperSavedSheets} lembar voucher & berkas fisik tereduksi
-- Integritas Audit (SDG 16): ${liveMetrics.tamperProofCount}/${transactions.length} transaksi tersegel SHA-256 & E2EE AES-256-GCM
-
-4. Peta Jalan Kolaborasi 90 Hari
-- Fase 1 (Hari 1-30): Integrasi Sandbox API (SNAP-BI / QRIS) dan onboarding katalog merchant halal IBO & DKM Masjid mitra.
-- Fase 2 (Hari 31-60): Piloting e-KYC digital untuk pembiayaan mikro & voucher Haji/Umrah tanpa fotokopi berkas fisik.
-- Fase 3 (Hari 61-90): Peluncuran laporan dampak ESG/SDGs otomatis untuk manajemen eksekutif, regulator (BI/OJK), dan Dewan Syariah.`;
-  }, [partnerAudience, liveMetrics, vouchers.length, transactions.length]);
-
-  const handleCopyText = async (content: string, kind: 'arch' | 'proposal') => {
+  const handleCopyText = async (content: string, kind: 'arch') => {
     sounds.playClick();
     try {
       await navigator.clipboard.writeText(content);
       setCopiedDoc(kind);
-      onShowToast(
-        kind === 'arch'
-          ? 'Spesifikasi arsitektur teknis berhasil disalin ke clipboard.'
-          : 'Draf proposal kemitraan SDGs berhasil disalin ke clipboard.'
-      );
+      onShowToast('Spesifikasi arsitektur teknis berhasil disalin ke clipboard.');
       setTimeout(() => setCopiedDoc(null), 2500);
     } catch {
       onShowToast('Gagal menyalin otomatis. Silakan blok teks untuk menyalin manual.');
@@ -436,8 +391,43 @@ ${audienceFocus[partnerAudience]}
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 pt-5 items-stretch">
-          {/* Left 5 cols: Attached Brochure Preview */}
+          {/* Left 5 cols: Attached SDG Infographic / Heritage Brochure Preview */}
           <div className="lg:col-span-5 flex flex-col justify-between rounded-xl bg-slate-50 dark:bg-[#16161A] border border-slate-200 dark:border-white/[0.08] overflow-hidden">
+            <div className="px-3 py-2.5 border-b border-slate-200 dark:border-white/[0.06] flex items-center justify-between gap-2 bg-white dark:bg-[#121215]">
+              <div className="inline-flex p-0.5 rounded-lg bg-slate-100 dark:bg-[#18181D] border border-slate-200 dark:border-white/[0.08]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    sounds.playClick();
+                    setBrochureLoadError(false);
+                    setVisualReferenceMode('sdg_infographic');
+                  }}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                    visualReferenceMode === 'sdg_infographic'
+                      ? 'bg-emerald-600 text-white'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  Infografis SDGs
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    sounds.playClick();
+                    setBrochureLoadError(false);
+                    setVisualReferenceMode('heritage_brochure');
+                  }}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                    visualReferenceMode === 'heritage_brochure'
+                      ? 'bg-emerald-600 text-white'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  Brosur Warisan
+                </button>
+              </div>
+            </div>
+
             {!brochureLoadError ? (
               <div
                 onClick={() => {
@@ -447,18 +437,28 @@ ${audienceFocus[partnerAudience]}
                 className="relative flex-1 min-h-[340px] cursor-zoom-in group bg-slate-900/5 dark:bg-black/30 flex items-center justify-center p-3"
               >
                 <img
-                  src="/assets/aistudio/image_3ff713f4.png"
-                  alt="Brosur IslamiCityPay IBO HalalCity Franchise, Voucher Perdana VH 500.000, dan Model Bisnis Pegadaian Syariah Amanah"
+                  src={
+                    visualReferenceMode === 'sdg_infographic'
+                      ? '/assets/aistudio/IslamicityPAY_0e87162f.png'
+                      : '/assets/aistudio/image_3ff713f4.png'
+                  }
+                  alt={
+                    visualReferenceMode === 'sdg_infographic'
+                      ? 'Infografis Peranan SDGs dalam Pengembangan IslamiCityPay Digital Voucher Infrastructure'
+                      : 'Brosur IslamiCityPay IBO HalalCity Franchise, Voucher Perdana VH 500.000, dan Model Bisnis Pegadaian Syariah Amanah'
+                  }
                   referrerPolicy="no-referrer"
                   onError={() => setBrochureLoadError(true)}
-                  className="w-full h-full max-h-[460px] object-contain rounded-lg transition-transform duration-200 group-hover:scale-[1.01]"
+                  className="w-full h-full max-h-[440px] object-contain rounded-lg transition-transform duration-200 group-hover:scale-[1.01]"
                 />
               </div>
             ) : (
               <div className="flex-1 min-h-[340px] p-6 flex flex-col items-center justify-center text-center space-y-2">
                 <Globe2 className="w-8 h-8 text-emerald-500" />
                 <div className="text-sm font-bold text-slate-800 dark:text-slate-200">
-                  Arsip Brosur Fisik IslamiCityPay
+                  {visualReferenceMode === 'sdg_infographic'
+                    ? 'Infografis Peranan SDGs IslamiCityPay'
+                    : 'Arsip Brosur Fisik IslamiCityPay'}
                 </div>
                 <p className="text-xs text-slate-500 dark:text-slate-400 max-w-xs">
                   IBO HalalCity Franchise · Voucher Perdana VH 500.000 · Subsidi Voucher Property · Pegadaian Syariah Amanah
@@ -467,7 +467,11 @@ ${audienceFocus[partnerAudience]}
             )}
 
             <div className="px-4 py-3 border-t border-slate-200 dark:border-white/[0.06] text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-between gap-2">
-              <span>Arsip Brosur Konvensional (VH. 500.000 &amp; Pegadaian Amanah)</span>
+              <span>
+                {visualReferenceMode === 'sdg_infographic'
+                  ? 'Cetak Biru Ekosistem Digital Berbasis SDGs'
+                  : 'Arsip Brosur Konvensional (VH. 500.000 & Pegadaian Amanah)'}
+              </span>
               <span className="font-mono text-emerald-600 dark:text-emerald-400 font-semibold whitespace-nowrap">
                 Referensi Primer
               </span>
@@ -646,6 +650,22 @@ ${audienceFocus[partnerAudience]}
 
           <div className="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-[#18181D] border border-slate-200 dark:border-white/[0.08] self-start md:self-auto shrink-0">
             <button
+              id="sdg-track-proposal-btn"
+              type="button"
+              onClick={() => {
+                sounds.playClick();
+                setWorkspaceTrack('proposal');
+              }}
+              className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5 ${
+                workspaceTrack === 'proposal'
+                  ? 'bg-white dark:bg-[#25252D] text-emerald-700 dark:text-emerald-400 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <Presentation className="w-3.5 h-3.5" />
+              <span>Pitch Deck &amp; Proposal Mitra</span>
+            </button>
+            <button
               id="sdg-track-architecture-btn"
               type="button"
               onClick={() => {
@@ -660,22 +680,6 @@ ${audienceFocus[partnerAudience]}
             >
               <FileCode2 className="w-3.5 h-3.5" />
               <span>Arsitektur Teknis</span>
-            </button>
-            <button
-              id="sdg-track-proposal-btn"
-              type="button"
-              onClick={() => {
-                sounds.playClick();
-                setWorkspaceTrack('proposal');
-              }}
-              className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5 ${
-                workspaceTrack === 'proposal'
-                  ? 'bg-white dark:bg-[#25252D] text-emerald-700 dark:text-emerald-400 shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              <Presentation className="w-3.5 h-3.5" />
-              <span>Draf Proposal &amp; Investor</span>
             </button>
           </div>
         </div>
@@ -765,85 +769,20 @@ ${audienceFocus[partnerAudience]}
             </div>
           </div>
         ) : (
-          <div className="space-y-4">
-            {/* Target Partner Selector */}
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-xs text-slate-500 dark:text-slate-400 mr-1">
-                  Target Audiens:
-                </span>
-                {(
-                  [
-                    { id: 'investor_esg', label: 'Investor Dampak & ESG' },
-                    { id: 'pegadaian_bank', label: 'Pegadaian & Bank Syariah' },
-                    { id: 'ziswaf_regulator', label: 'Lembaga ZISWAF & Regulator' },
-                  ] as const
-                ).map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => {
-                      sounds.playClick();
-                      setPartnerAudience(item.id);
-                    }}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors whitespace-nowrap ${
-                      partnerAudience === item.id
-                        ? 'bg-emerald-600 text-white border-emerald-600'
-                        : 'bg-slate-50 dark:bg-[#16161A] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-white/[0.08] hover:border-emerald-500/40'
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    sounds.playClick();
-                    window.print();
-                  }}
-                  className="px-3 py-2 rounded-lg bg-slate-100 dark:bg-[#18181D] hover:bg-slate-200 dark:hover:bg-white/[0.1] text-slate-700 dark:text-slate-200 text-xs font-semibold border border-slate-200 dark:border-white/[0.08] inline-flex items-center gap-1.5 whitespace-nowrap"
-                >
-                  <Printer className="w-3.5 h-3.5" />
-                  <span>Cetak / PDF</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleCopyText(proposalDraftText, 'proposal')}
-                  className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
-                >
-                  {copiedDoc === 'proposal' ? (
-                    <>
-                      <Check className="w-3.5 h-3.5" />
-                      <span>Proposal Tersalin</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3.5 h-3.5" />
-                      <span>Salin Draf Proposal</span>
-                    </>
-                  )}
-                </button>
-              </div>
-            </div>
-
-            <pre className="p-4 rounded-xl bg-slate-50 dark:bg-[#16161A] border border-slate-200 dark:border-white/[0.08] text-xs text-slate-800 dark:text-slate-200 whitespace-pre-wrap font-sans leading-relaxed">
-              {proposalDraftText}
-            </pre>
-
-            <div className="flex items-center gap-2 text-xs text-emerald-700 dark:text-emerald-400">
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>
-                Draf proposal ini menyertakan angka traksi langsung dari ledger aplikasi ({vouchers.length} voucher &amp; {transactions.length} transaksi).
-              </span>
-            </div>
-          </div>
+          <InvestorPitchDeckPanel
+            currentLang={currentLang}
+            vouchers={vouchers}
+            transactions={transactions}
+            onShowToast={onShowToast}
+            onZoomInfographic={() => {
+              setVisualReferenceMode('sdg_infographic');
+              setIsBrochureZoomed(true);
+            }}
+          />
         )}
       </section>
 
-      {/* High-Resolution Brochure Zoom Modal */}
+      {/* High-Resolution Reference Visual Zoom Modal */}
       {isBrochureZoomed && (
         <div
           className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4"
@@ -855,21 +794,31 @@ ${audienceFocus[partnerAudience]}
           >
             <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200 dark:border-white/[0.08]">
               <span className="text-xs font-bold text-slate-900 dark:text-white">
-                Brosur Fisik Referensi · IslamiCityPay &amp; Pegadaian Syariah Amanah
+                {visualReferenceMode === 'sdg_infographic'
+                  ? 'Infografis Peranan SDGs · IslamiCityPay Digital Voucher Infrastructure'
+                  : 'Brosur Fisik Referensi · IslamiCityPay & Pegadaian Syariah Amanah'}
               </span>
               <button
                 type="button"
                 onClick={() => setIsBrochureZoomed(false)}
                 className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.08]"
-                aria-label="Tutup pratinjau brosur"
+                aria-label="Tutup pratinjau visual"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
             <div className="overflow-auto p-4 flex items-center justify-center bg-slate-100 dark:bg-[#0D0D10]">
               <img
-                src="/assets/aistudio/image_3ff713f4.png"
-                alt="Brosur Lengkap IslamiCityPay Digital Voucher dan Pegadaian Syariah"
+                src={
+                  visualReferenceMode === 'sdg_infographic'
+                    ? '/assets/aistudio/IslamicityPAY_0e87162f.png'
+                    : '/assets/aistudio/image_3ff713f4.png'
+                }
+                alt={
+                  visualReferenceMode === 'sdg_infographic'
+                    ? 'Infografis Lengkap Peranan SDGs dalam Pengembangan IslamiCityPay Digital Voucher Infrastructure'
+                    : 'Brosur Lengkap IslamiCityPay Digital Voucher dan Pegadaian Syariah'
+                }
                 referrerPolicy="no-referrer"
                 className="max-w-full h-auto rounded-lg"
               />
