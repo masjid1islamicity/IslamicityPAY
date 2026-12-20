@@ -10,6 +10,7 @@ import { RedeemVoucherModal } from './components/RedeemVoucherModal';
 import { ExportReportModal } from './components/ExportReportModal';
 import { VisualWebsiteEditorModal } from './components/modals/VisualWebsiteEditorModal';
 import { OfflineSyncBanner, OfflineQueueModal } from './components/OfflineSyncPanel';
+import { SmartVirtualAssistant } from './components/SmartVirtualAssistant';
 
 // Tab Views
 import { DashboardTab } from './components/tabs/DashboardTab';
@@ -935,6 +936,11 @@ export default function App() {
               currentLang={currentLang}
               vouchers={vouchers}
               transactions={transactions}
+              recurringSchedules={recurringSchedules}
+              auditLogs={auditLogs}
+              securityStatus={securityStatus}
+              isOffline={isOffline}
+              pendingOfflineCount={pendingOfflineCount}
               onUpdateVoucher={(updated) => setVouchers(prev => prev.map(v => v.id === updated.id ? updated : v))}
               onShowToast={(msg) => showToast(msg)}
             />
@@ -1085,9 +1091,27 @@ export default function App() {
         onSaveToast={(msg) => showToast(msg)}
       />
 
+      {/* Global Smart Virtual Assistant (Context-Aware Streaming) */}
+      <SmartVirtualAssistant
+        activeTab={activeTab}
+        currentLang={currentLang}
+        vouchers={vouchers}
+        transactions={transactions}
+        recurringSchedules={recurringSchedules}
+        auditLogs={auditLogs}
+        securityStatus={securityStatus}
+        isOffline={isOffline}
+        pendingOfflineCount={pendingOfflineCount}
+        onNavigateTab={(tab) => {
+          sounds.playClick();
+          setActiveTab(tab);
+        }}
+        onShowToast={(msg) => showToast(msg)}
+      />
+
       {/* Global Toast Notification */}
       {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 p-4 rounded-2xl bg-slate-900/95 dark:bg-emerald-950/90 text-white border border-emerald-500/40 shadow-2xl backdrop-blur-md flex items-center gap-3 animate-fade-in text-xs font-semibold max-w-md">
+        <div className="fixed bottom-20 right-5 z-50 p-4 rounded-2xl bg-slate-900/95 dark:bg-emerald-950/90 text-white border border-emerald-500/40 shadow-2xl backdrop-blur-md flex items-center gap-3 animate-fade-in text-xs font-semibold max-w-md">
           <div className="w-2 h-2 rounded-full bg-emerald-400 animate-ping shrink-0" />
           <span>{toastMessage}</span>
           <button 
